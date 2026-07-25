@@ -42,7 +42,28 @@ import torch.nn as nn
 
 
 class CNN3D(nn.Module):
-    """Model-1: 3D-CNN (Figure 2 사양)"""
+    """Model-1: 3D-CNN (Figure 2 사양)
+
+    [2026-07-23 추가] 중요 - 02_Model_Definition/ablation_models.py의 CNN3D_Variant3와
+    이 클래스(CNN3D)의 차이.
+
+    둘 다 "24-layer 최종 모델"을 가리키지만 서로 다른 해석으로 재구현되어 있어 실제
+    구현이 다름(사용자 제공 정리표 기준, C:\\Users\\user\\Pictures\\figure2add.png):
+
+    | 항목                  | Figure2 실제(이 클래스, CNN3D)              | ablation_models.py CNN3D_Variant3      |
+    |-----------------------|----------------------------------------------|------------------------------------------|
+    | Conv 채널 진행        | 32-64-128-256-512-1024-512-256              | 32-64 / 128-256-512 / 512-256-128        |
+    | Flatten 방식          | 직접 Flatten = 12544 (depth_collapse)        | Global Max Pooling -> 128                |
+    | FC-1/FC-2 입력 차원   | 12544                                        | 128                                       |
+
+    이 클래스(CNN3D)는 논문 Figure 2 다이어그램의 채널 수/Flatten 차원(12544)을 문자
+    그대로 재현하는 쪽을 택했고, CNN3D_Variant3는 논문 Table 3 Study 2가 Variant3에
+    대해 명시한 그리드서치 결과("Flatten=Global max", 채널 512까지만 사용)를 재현하는
+    쪽을 택함 - 두 파일 모두 각자 근거(다이어그램 vs 표)가 있는 별개의 해석이며, 어느
+    한쪽이 "틀린" 것이 아님. 두 파일을 섞어 쓰지 말 것(예: 이 클래스의 체크포인트를
+    CNN3D_Variant3 구조로 로드하면 shape mismatch 발생). 상세 근거는 DEVIATIONS.md
+    1번/9번 섹션 참조.
+    """
 
     def __init__(self, num_classes=3, in_channels=1, flatten_mode="depth_collapse"):
         super().__init__()
@@ -177,9 +198,22 @@ class ResNet3D(nn.Module):
         self.block3 = ResidualBlock3D(256, 512)
         self.pool3 = nn.MaxPool3d(kernel_size=2, stride=2)      # 7->3
         self.block4 = ResidualBlock3D(512, 512)
-        self.pool4 = nn.AdaptiveAvgPool3d((1, 1, 1))            # 3->1 (전역 평균 풀링, 잔여 크기 무관하게 고정 출력)
+        # [2026-07-22 정정] 논문 원문("five residual blocks with max-pooling layers")은
+        # 5개 블록 전부 max-pooling이라고 명시하는데 여기만 AdaptiveAvgPool3d를 썼던 것을
+        # 발견 - MaxPool3d(kernel=2,stride=2)로 정정(3->1, floor(3/2)=1로 산술상 문제없음).
+        self.pool4 = nn.MaxPool3d(kernel_size=2, stride=2)      # 3->1
 
-        self.fc4 = nn.Linear(512, 1000)          # FC-4: 1000 features (본문 p.5)
+        # [2026-07-22 재정정] 바로 전 커밋에서 Figure3 다이어그램의 "FV-4 x 2000" 라벨을
+        # 근거로 1000->2000으로 바꿨었는데, 이후 "Feature extraction" 본문과 Algorithm 1
+        # 의사코드(Feature concatenation)를 함께 재검토한 결과 그 판단이 틀렸음이 드러남.
+        # 본문: "1000 features were extracted [CNN FC1/FC2에서]... Additionally, 1000
+        # features are extracted from the 14th layer of an improved 3D ResNet. A total of
+        # 2000 features are finally extracted from BOTH architectures." - 여기서 "2000"은
+        # CNN 1000 + ResNet 1000 = 합계 2000이라는 뜻이지 ResNet 혼자 2000이라는 뜻이
+        # 아니었음(CCA 절의 "2000 features from both the ResNet and CNN modules"도 같은
+        # 의미). Figure2/3의 "FV-3/4 x 2000" 다이어그램 라벨이 이 문맥에서 오히려
+        # 오기(誤記)로 판단 - 원래 값(1000)으로 되돌림.
+        self.fc4 = nn.Linear(512, 1000)          # FC-4: 1000 features (본문 "Feature extraction" 절 기준)
         self.classifier = nn.Linear(1000, num_classes)
 
     def forward(self, x, return_features=False):

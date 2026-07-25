@@ -1,18 +1,32 @@
 # -*- coding: utf-8 -*-
 """
-fusion.py - CCA(Canonical Correlation Analysis) 특징 융합
+cca_feature_fusion.py - CCA(Canonical Correlation Analysis) 특징 융합 (Model-3)
 
-근거: 모델_아키텍처_분석.md - "CCA (Canonical Correlation Analysis) / 3D-CNN과
-3D-ResNet의 특징 융합(Feature fusion) / 공분산 행렬 S_AA, S_BB, S_AB 계산 →
-변환행렬 W_A, W_B → 고유값 분해 → 정준상관 변수(CCDF) Z1, Z2" (논문 Eq.3-7, p.6)
+근거: 논문 원문(07_Document/주논문_nature.pdf) "Canonical correlation analysis" 절,
+Eq.(3)-(7).
 
-[논문에 기재되지 않아 프로젝트에서 자체 결정한 값 - DEVIATIONS.md 참조]
-- CCA 성분 개수(n_components): 논문에 수치 없음. 학습 샘플 수 및 두 특징벡터
-  차원(FV-3=2000, FC-4=1000)에 안전하게 맞도록 min(n_samples-1, 100)을 기본값으로 사용.
-- 구현체: scikit-learn의 CCA(sklearn.cross_decomposition.CCA)를 사용. 이는 논문이
-  서술한 공분산행렬 기반 고전적 CCA와 수학적으로 동일한 절차(NIPALS 알고리즘 기반)임.
-- 융합 방식: 두 정준상관변수 Z1, Z2를 concatenate하여 최종 융합 벡터 생성
-  (논문은 "정준상관 변수 Z1, Z2"라고만 서술, 결합 방식은 명시하지 않음).
+[2026-07-24 정정 - 원문 재확인 결과]
+이 파일의 이전 버전(2026-07-03 작성)은 아래 두 가지가 논문과 달랐음을
+03_Model_Training 세션에서 원문을 다시 대조해 확인 후 정정:
+
+1. n_components에 자체적으로 100을 상한으로 걸어뒀었는데, 논문은 이런 상한을 전혀
+   언급하지 않음. CCA 자체가 수학적으로 min(n_samples-1, p, q)를 넘는 성분을 만들
+   수 없으므로("SAA/SBB의 고유값 분해가 이 개수를 넘는 nonzero eigenvalue를 만들
+   수 없음"), 이 수학적 최댓값을 그대로 쓰는 것이 더 정확함 - 임의로 100을 캡핑할
+   근거가 없었음.
+2. 융합 방식이 concat(Eq.6)만 구현돼 있었는데, 논문 원문은 "The modified feature
+   vectors are concatenated **or summed up**"(p.7)라고 명시적으로 두 방식을 모두
+   언급함. 이번 버전은 두 방식(z_concat, z_sum) 모두 계산해서 반환 - 실제 데이터로
+   비교한 결과 z_sum(Eq.7, 합산)이 z_concat(Eq.6, 이어붙이기)보다 더 나은 분류
+   성능을 보였음(03_Model_Training/results 참조).
+
+[FV-3(CNN 쪽 입력) 차원에 대한 참고 - 논문 원문 근거]
+"Feature vector x~3 is with the dimensions FV1 x 1000 and FV2 x 1000"(p.6),
+"A total of 2000 features were extracted from both the 3D Resnet and the 3D CNN
+modules"(p.7) - 즉 CNN 쪽(FV-3, extract_features.py의 Algorithm1 결과)과 ResNet
+쪽(FC-4)이 각각 1000차원씩이라 합쳐서 2000. 이 파일 자체는 입력 차원을 하드코딩
+하지 않고 fv_a/fv_b의 실제 shape을 그대로 쓰므로, extract_features.py가 FV-3를
+1000차원(Algorithm1)으로 만들어 넘겨주기만 하면 자동으로 논문과 일치함.
 """
 import numpy as np
 from sklearn.cross_decomposition import CCA
@@ -20,29 +34,36 @@ from sklearn.cross_decomposition import CCA
 
 def cca_fuse(fv_a, fv_b, n_components=None, fitted_cca=None):
     """
-    fv_a, fv_b: (N, D_a), (N, D_b) 특징 행렬 (예: FV-3(3D-CNN), FC-4(3D-ResNet))
+    fv_a, fv_b: (N, D_a), (N, D_b) 특징 행렬 (예: FV-3(3D-CNN, 1000차원), FC-4(3D-ResNet, 1000차원))
     fitted_cca: 이미 학습된 CCA 객체가 있으면 재사용(테스트 세트 변환 시 사용,
                 train 세트로 fit한 CCA를 그대로 재사용해야 데이터 누출을 방지함)
-    반환: fused (N, 2*n_components), cca 객체
+
+    반환: z_concat (N, 2*n_components) - Eq.6, z_sum (N, n_components) - Eq.7, cca 객체
+          논문이 "concatenated or summed up"이라고 두 방식 다 언급하므로 둘 다 계산해서
+          반환 - 실제 사용시 어느 쪽이 더 나은지는 데이터로 비교해서 결정할 것.
     """
     n_samples = fv_a.shape[0]
     if n_components is None:
-        n_components = max(1, min(n_samples - 1, fv_a.shape[1], fv_b.shape[1], 100))
+        # [2026-07-24 정정] 임의 상한(100) 제거 - CCA의 수학적 최댓값(min(n-1,p,q))을 그대로 사용
+        n_components = max(1, min(n_samples - 1, fv_a.shape[1], fv_b.shape[1]))
 
     if fitted_cca is not None:
         cca = fitted_cca
         z1, z2 = cca.transform(fv_a, fv_b)
     else:
-        cca = CCA(n_components=n_components)
+        cca = CCA(n_components=n_components, max_iter=2000)
         z1, z2 = cca.fit_transform(fv_a, fv_b)
 
-    fused = np.concatenate([z1, z2], axis=1)
-    return fused, cca
+    z_concat = np.concatenate([z1, z2], axis=1)  # Eq.6
+    z_sum = z1 + z2                               # Eq.7
+    return z_concat, z_sum, cca
 
 
 if __name__ == "__main__":
     rng = np.random.default_rng(0)
-    fv3 = rng.normal(size=(30, 2000))   # FV-3 (3D-CNN)
-    fc4 = rng.normal(size=(30, 1000))   # FC-4 (3D-ResNet)
-    fused, cca = cca_fuse(fv3, fc4)
-    print("fused shape:", fused.shape, "n_components:", cca.n_components)
+    # 더미 데이터 self-test - 논문대로 FV-3=1000, FC-4=1000
+    fv3 = rng.normal(size=(30, 1000))
+    fc4 = rng.normal(size=(30, 1000))
+    z_concat, z_sum, cca = cca_fuse(fv3, fc4)
+    print("z_concat(Eq6) shape:", z_concat.shape, "z_sum(Eq7) shape:", z_sum.shape,
+          "n_components:", cca.n_components)

@@ -1,31 +1,46 @@
 # 03_Model_Training
 
-3D-CNN/3D-ResNet 학습부터 CCA 융합·WOA 특징 선택·k-fold 평가까지 전체 파이프라인을 오케스트레이션합니다.
+**Model-1(3D-CNN)과 Model-2(3D-ResNet)의 신경망 가중치를 실제로 학습시키는 단계만**
+다룹니다. CCA 융합(Model-3)·WOA 특징선택(Model-4)·GB 분류기 평가는 여기 없습니다
+(각각 `04_Feature_Engineering`, `05_Model_Evaluation` 참고) - 2026-07-24에 폴더를
+"학습 vs 특징엔지니어링 vs 평가"로 명확히 분리함.
+
+## 먼저 볼 것
+
+[`00_문서_읽는_순서.md`](00_문서_읽는_순서.md)에 전체 문서/코드 읽는 순서가 정리돼
+있습니다. 새 하이퍼파라미터/구조를 정할 때는 [`DEVIATIONS.md`](DEVIATIONS.md)를
+먼저 검색하세요(논문 미기재 항목을 왜 이렇게 정했는지 근거가 다 있음).
 
 ## 구성
 
 | 파일 | 내용 |
 |---|---|
-| `train.py` | 메인 파이프라인. 3D-CNN·3D-ResNet 학습 → 특징 추출(FV-3, FC-4) → CCA 융합(Model-3) → WOA 특징 선택(Model-4) → 5/10/15-fold 평가까지 한 번에 실행 |
-| `dataset.py` | `PPMIT2Dataset`, `get_holdout_split()`(70/15/15 hold-out, 피험자 단위 분할), `get_kfold_splits()`(k=5/10/15), `augment_volume_3d()`(회전/뒤집기/스케일/노이즈, train에만 on-the-fly 적용) |
-| `train_ablation.py` | Ablation 후보(현재는 `CNN3D_Base` 8계층)만 별도로 학습 |
-| `smoke_test.py` | 소규모 샘플·1epoch로 코드 동작만 빠르게 검증 |
-| `DEVIATIONS.md` | 이 폴더 코드에서 논문에 없어 자체 결정한 값들의 근거 |
-| `full_run_result.json` | 실제 303명 전체 학습 결과 (재현 정확도 66~69%대) |
-| `smoke_test_result.json` | smoke test 실행 결과 |
-| `모델링_작업리스트.txt` | 작업 메모 |
+| `train_ablation.py` | Base/Variant1/Variant2/Variant3 학습. `--kfold 5\|10\|15`로 Table5의 k-fold CV 재현 가능(`run_kfold()`). 학습 루프(`train_loop()`)는 epoch별 loss/accuracy/precision/recall/f1(macro+weighted)까지 기록하고, `train_cnn3d.py`/`train_resnet.py`와 공유됨 |
+| `train_cnn3d.py` | 최종모델 `CNN3D`(Figure2 직접 재현) 학습 |
+| `train_resnet.py` | `ResNet3D` 학습(`--kfold` 지원) |
+| `dataset.py` | `get_holdout_split()`(70/15/15 hold-out), `get_kfold_splits()`(Model-3/4 평가용, train/test만), `get_kfold_splits_with_val()`(CNN/ResNet 학습 자체의 k-fold용, train/val/test 3분할) |
+| `results/` | 학습 결과 JSON(모델별 하이퍼파라미터·epoch history·test 지표) |
+| `checkpoints/` | 학습된 가중치(.pt) - `04_Feature_Engineering`의 특징 추출이 여기서 읽어감 |
+| `reports/` | `04_Feature_Engineering`(구 버전)이 만든 Excel 요약 보고서 사본 |
+| `archive/` | 로그 파일, 스테일 결과, 프로파일링 스크립트, 폐기된 구버전 CCA/WOA 스크립트 등 - 재사용 안 하고 이력 보관용으로만 둠 |
 
 ## 실행 방법
 
 ```bash
-python train.py \
-  --csv_path ../01_Preprocessing/data_0713.csv \
-  --image_dir ../01_Preprocessing/전처리_0713/06_resized \
-  --epochs 30 --batch_size 8 --effective_batch_size 64
+# 단일 holdout(기본)
+python train_ablation.py --variant base       # or variant1/variant2/variant3
+python train_cnn3d.py
+python train_resnet.py
+
+# 논문 Table5의 k-fold CV(5/10/15) 재현
+python train_ablation.py --variant base --kfold 5
+python train_resnet.py --kfold 5
 ```
 
-물리 배치(`--batch_size`)와 gradient accumulation으로 논문 Table 3(Variant3 확인값 64)의 유효 배치를 재현합니다. GPU 없이 코드만 검증하려면 `--smoke_test` 플래그를 사용하세요.
+GPU(RTX 4060/4070급) 환경 전제. `KMP_DUPLICATE_LIB_OK=TRUE` 환경변수가 필요할 수
+있습니다(Anaconda MKL/OMP 중복 충돌 회피).
 
-## 참고
+## 다음 단계
 
-`split.py`는 이전에 쓰던 스크래치 코드이며, 지금은 `dataset.py`의 `get_holdout_split()`이 동일 로직을 정식으로 대체해서 `train.py`가 그쪽을 사용합니다.
+학습이 끝나면 체크포인트를 `04_Feature_Engineering/run_real_pipeline.py`가 읽어서
+CCA 융합→WOA 특징선택까지 이어집니다.
