@@ -33,14 +33,18 @@ for _rel in ["02_Model_Definition", "03_Model_Training", "09_Service"]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant1_Untuned, CNN3D_Variant2
+from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant1_Untuned, CNN3D_Variant2, CNN3D_Variant3
 from gradcam3d import GradCAM3D, get_target_layer
 
+# [2026-07-26 추가] 최종 모델(Variant3, 클래스 붕괴 해결 버전) 데모 지원 추가.
+# 체크포인트의 "variant" 필드가 "variant3"인 것을 로드하면 자동으로 이 클래스가 쓰임
+# (train_ablation.py가 저장하는 필드명과 그대로 일치 - VARIANT_MODELS 키 이름 변경 금지).
 VARIANT_MODELS = {
     "base": CNN3D_Base,
     "variant1": CNN3D_Variant1,
     "variant1_untuned": CNN3D_Variant1_Untuned,
     "variant2": CNN3D_Variant2,
+    "variant3": CNN3D_Variant3,
 }
 CLASS_NAMES = ["Control", "Prodromal", "PD"]
 
