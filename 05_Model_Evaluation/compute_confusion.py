@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(_ROOT, "02_Model_Definition"))
 sys.path.insert(0, os.path.join(_ROOT, "03_Model_Training"))
 
 from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant1_Untuned, CNN3D_Variant2, CNN3D_Variant3
-from models import ResNet3D, CNN3D
+from models import ResNet3D, CNN3D_Figure2Legacy
 from train_ablation import build_loaders
 
 VARIANT_MODELS = {
@@ -22,9 +22,13 @@ VARIANT_MODELS = {
 # [2026-07-23 추가] ResNet3D는 ablation 5개와 생성자 시그니처가 다름
 # (input_size 인자가 없음, 체크포인트에도 "input_size" 키가 저장되지 않음) -
 # 별도 분기로 처리.
-# [2026-07-24 추가] models.py의 CNN3D(Model-1 최종모델)도 동일한 이유로 별도 분기
+# [2026-07-24 추가] models.py의 CNN3D(1차/Figure2 모델)도 동일한 이유로 별도 분기
 # (input_size 인자 없음 - ablation_models.py의 CNN3D_* 클래스들과는 다른 파일의
 # 별개 클래스, 이름만 같음).
+# [2026-07-26 리네이밍] models.py의 CNN3D는 이제 CNN3D_Variant3의 별칭(최종 모델)으로
+# 바뀌었으므로, ckpt["variant"]=="cnn3d"(1차/Figure2 모델 체크포인트)를 계속 정확히
+# 불러오려면 여기서는 반드시 CNN3D_Figure2Legacy를 써야 함 - models.CNN3D를 쓰면
+# Variant3 구조로 로드를 시도해 shape mismatch가 남.
 
 
 def analyze_split(ckpt_path, split="test"):
@@ -45,7 +49,7 @@ def analyze_split(ckpt_path, split="test"):
     if variant == "resnet3d":
         model = ResNet3D(num_classes=ckpt["num_classes"]).to(device)
     elif variant == "cnn3d":
-        model = CNN3D(num_classes=ckpt["num_classes"]).to(device)
+        model = CNN3D_Figure2Legacy(num_classes=ckpt["num_classes"]).to(device)
     else:
         model_cls = VARIANT_MODELS[variant]
         model = model_cls(num_classes=ckpt["num_classes"], input_size=ckpt["input_size"]).to(device)

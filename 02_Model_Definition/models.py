@@ -2,6 +2,14 @@
 """
 models.py - 논문 사양 기반 3D-CNN / 3D-ResNet 아키텍처 재구현
 
+[2026-07-26 추가 - 파일 구조 안내] 이 파일에는 3D-CNN 두 단계가 들어있음:
+- 1차 모델(Stage 1): CNN3D_Figure2Legacy - Figure2 다이어그램을 문자 그대로 재현(Flatten=12544)
+- 최종 모델(Stage 2/확정): CNN3D - ablation_models.py의 CNN3D_Variant3를 그대로 재노출한
+  별칭(Table3 Study2 그리드서치 확정 구성 기준). "models.py = 최종 모델을 담는 파일"이 되도록
+  파일 맨 아래에서 CNN3D_Variant3를 import해 CNN3D 이름으로 재노출함 - 실제 구조 정의는
+  여전히 ablation_models.py 하나뿐(중복 없음). 상세 설명은 README.md 참조.
+3D-ResNet(ResNet3D)은 이 Variant3 논의와 무관한 별개 모델(Model-2)로 그대로 유지.
+
 근거 문서: 05_Document/모델_아키텍처_분석.md (Priyadharshini et al., Sci Rep 2024, 14:23394,
 Figure 1-4, Table 5-8 전수 검토 결과)
 
@@ -37,26 +45,42 @@ Flatten 차원을 그대로 따르도록 처음부터 다시 작성되었습니�
   기재되지 않음"), 표준 ResNet 채널 더블링 관행(64->128->256->512->512)을
   자체 적용함. 커널 크기는 3D-CNN과 동일하게 (3,3,3)로 통일.
 """
+import os
+import sys
 import torch
 import torch.nn as nn
 
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+if _THIS_DIR not in sys.path:
+    sys.path.insert(0, _THIS_DIR)
+from ablation_models import CNN3D_Variant3  # 파일 맨 아래 "최종 모델" 섹션에서 CNN3D 별칭으로 재노출
 
-class CNN3D(nn.Module):
-    """Model-1: 3D-CNN (Figure 2 사양)
+
+class CNN3D_Figure2Legacy(nn.Module):
+    """1차 모델(Stage 1): 3D-CNN (Figure 2 사양 문자 그대로 재현)
+
+    [2026-07-26 리네이밍] 이전엔 이 클래스 이름이 그냥 CNN3D였음. 파일/모델 구조를
+    "1차 모델(Figure2) -> 2차/최종 확정 모델(Variant3)" 단계로 명확히 구분해달라는
+    요청에 따라 CNN3D_Figure2Legacy로 개명(숫자 접두사 01_/02_는 Python import 문법상
+    파일명에 못 씀 - 대신 클래스명으로 단계를 명시). 이 파일(models.py)의 CNN3D는
+    이제 최종 모델(ablation_models.py의 CNN3D_Variant3) 별칭으로 바뀜 - 파일 맨 아래
+    참조. 기존에 이 클래스로 학습된 체크포인트(cnn3d_20260724_015432_acc45.7.pt 등)를
+    계속 불러오려면 CNN3D_Figure2Legacy를 명시적으로 써야 함(자세한 README:
+    02_Model_Definition/README.md).
 
     [2026-07-23 추가] 중요 - 02_Model_Definition/ablation_models.py의 CNN3D_Variant3와
-    이 클래스(CNN3D)의 차이.
+    이 클래스(CNN3D_Figure2Legacy)의 차이.
 
     둘 다 "24-layer 최종 모델"을 가리키지만 서로 다른 해석으로 재구현되어 있어 실제
     구현이 다름(사용자 제공 정리표 기준, C:\\Users\\user\\Pictures\\figure2add.png):
 
-    | 항목                  | Figure2 실제(이 클래스, CNN3D)              | ablation_models.py CNN3D_Variant3      |
+    | 항목                  | Figure2 실제(이 클래스, CNN3D_Figure2Legacy) | ablation_models.py CNN3D_Variant3      |
     |-----------------------|----------------------------------------------|------------------------------------------|
     | Conv 채널 진행        | 32-64-128-256-512-1024-512-256              | 32-64 / 128-256-512 / 512-256-128        |
     | Flatten 방식          | 직접 Flatten = 12544 (depth_collapse)        | Global Max Pooling -> 128                |
     | FC-1/FC-2 입력 차원   | 12544                                        | 128                                       |
 
-    이 클래스(CNN3D)는 논문 Figure 2 다이어그램의 채널 수/Flatten 차원(12544)을 문자
+    이 클래스(CNN3D_Figure2Legacy)는 논문 Figure 2 다이어그램의 채널 수/Flatten 차원(12544)을 문자
     그대로 재현하는 쪽을 택했고, CNN3D_Variant3는 논문 Table 3 Study 2가 Variant3에
     대해 명시한 그리드서치 결과("Flatten=Global max", 채널 512까지만 사용)를 재현하는
     쪽을 택함 - 두 파일 모두 각자 근거(다이어그램 vs 표)가 있는 별개의 해석이며, 어느
@@ -233,11 +257,29 @@ class ResNet3D(nn.Module):
         return logits
 
 
+# ============================================================
+# 최종 모델(Stage 2/확정) - ablation_models.py의 CNN3D_Variant3를 그대로 재노출
+# ============================================================
+# [2026-07-26 추가] "models.py가 최종 모델(Variant3)을 담는 파일이 되어야 한다"는 요청
+# 반영. 클래스 본체를 여기 복제하지 않고 import 별칭만 두는 이유: 코드가 두 곳에
+# 있으면 한쪽만 고치고 잊어버리는 사고가 나기 쉬움(이 프로젝트에서 실제로 여러 번
+# 겪은 문제 - DEVIATIONS.md 참조) - 구조의 단일 소스는 항상 ablation_models.py 유지.
+# class-weighted loss + WeightedRandomSampler + val_acc 체크포인트 기준으로 재학습해
+# 클래스 붕괴를 해결한 버전(2026-07-26, Test Acc 50.00%, 3개 클래스 전부 recall>0%)이
+# 이 최종 모델의 현재 확정 체크포인트: checkpoints/ablation_variant3_20260726_035445_acc50.0.pt
+CNN3D = CNN3D_Variant3
+
+
 if __name__ == "__main__":
-    cnn = CNN3D()
+    cnn_legacy = CNN3D_Figure2Legacy()
+    cnn_final = CNN3D()  # = CNN3D_Variant3
     resnet = ResNet3D()
     x = torch.randn(2, 1, 56, 56, 56)
-    logits_c, feats_c = cnn(x, return_features=True)
+    logits_legacy, feats_legacy = cnn_legacy(x, return_features=True)
+    logits_final, feats_final = cnn_final(x, return_features=True)
     logits_r, feats_r = resnet(x, return_features=True)
-    print("CNN3D  logits:", logits_c.shape, "| fv3:", feats_c["fv3"].shape, "| flatten_dim:", cnn.flatten_dim)
+    print("CNN3D_Figure2Legacy(1차) logits:", logits_legacy.shape, "| fv3:", feats_legacy["fv3"].shape,
+          "| flatten_dim:", cnn_legacy.flatten_dim)
+    print("CNN3D(최종=Variant3)    logits:", logits_final.shape, "| fv3:", feats_final["fv3"].shape,
+          "| gmp_dim:", cnn_final.gmp_dim)
     print("ResNet3D logits:", logits_r.shape, "| fc4:", feats_r["fc4"].shape)

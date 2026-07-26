@@ -72,7 +72,7 @@ import time
 import numpy as np
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, WeightedRandomSampler
 
 # [2026-07-21 추가] stdout이 파일로 리다이렉트(백그라운드 실행 등)되면 기본적으로 완전
 # 버퍼링되어, epoch 하나에 3~4분씩 걸리는 이 스크립트 특성상 진행상황이 실시간으로 전혀
@@ -129,9 +129,15 @@ VARIANT_DEFAULT_HP = {
 }
 
 
-def build_loaders_from_samples(train_samples, val_samples, test_samples, image_dir, batch_size):
+def build_loaders_from_samples(train_samples, val_samples, test_samples, image_dir, batch_size,
+                                use_weighted_sampler=False):
     """샘플 리스트(dict)를 직접 받아 DataLoader 3개를 만듦. build_loaders()의
-    csv holdout 분할 부분과 k-fold 분할(run_kfold) 양쪽에서 공통으로 재사용."""
+    csv holdout 분할 부분과 k-fold 분할(run_kfold) 양쪽에서 공통으로 재사용.
+
+    [2026-07-25 추가] use_weighted_sampler=True면 train_loader만 WeightedRandomSampler로
+    바꿔 소수 클래스(Prodromal)가 더 자주 뽑히도록 함 - class_weighted(손실 가중)와 병행
+    적용 목적(둘 다 역빈도 기반이지만 하나는 loss 가중, 하나는 샘플링 빈도 자체를 조정).
+    val/test는 실제 분포 그대로 평가해야 하므로 대상에서 제외."""
     exists = lambda s: os.path.exists(os.path.join(image_dir, f"{s['sample_id']}.nii.gz"))
     train_samples = [s for s in train_samples if exists(s)]
     val_samples = [s for s in val_samples if exists(s)]
@@ -141,7 +147,16 @@ def build_loaders_from_samples(train_samples, val_samples, test_samples, image_d
     val_ds = PPMIT2Dataset(val_samples, image_dir, transform=None)
     test_ds = PPMIT2Dataset(test_samples, image_dir, transform=None)
 
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=0)
+    if use_weighted_sampler:
+        train_labels = [int(s["label"]) for s in train_samples]
+        n_classes = max(train_labels) + 1
+        class_counts = [train_labels.count(c) for c in range(n_classes)]
+        sample_weights = [1.0 / class_counts[label] for label in train_labels]
+        sampler = WeightedRandomSampler(sample_weights, num_samples=len(sample_weights), replacement=True)
+        print(f"[WeightedRandomSampler] train 분포={class_counts} -> 샘플링 확률을 역빈도로 재조정(복원추출)")
+        train_loader = DataLoader(train_ds, batch_size=batch_size, sampler=sampler, num_workers=0)
+    else:
+        train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=0)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0)
     test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False, num_workers=0)
 
@@ -149,9 +164,10 @@ def build_loaders_from_samples(train_samples, val_samples, test_samples, image_d
     return train_loader, val_loader, test_loader
 
 
-def build_loaders(csv_path, image_dir, batch_size, seed):
+def build_loaders(csv_path, image_dir, batch_size, seed, use_weighted_sampler=False):
     train_samples, val_samples, test_samples = get_holdout_split(csv_path, seed=seed)
-    return build_loaders_from_samples(train_samples, val_samples, test_samples, image_dir, batch_size)
+    return build_loaders_from_samples(train_samples, val_samples, test_samples, image_dir, batch_size,
+                                       use_weighted_sampler=use_weighted_sampler)
 
 
 @torch.no_grad()
@@ -270,20 +286,47 @@ def _pred_counts(preds, n_classes=3):
     return counts
 
 
+def compute_class_weights(train_loader, n_classes, device):
+    """[2026-07-25 추가] 클래스 불균형(Control=110/Prodromal=58/PD=135) 완화용 역빈도
+    가중치(inverse frequency, weight_c = total / (n_classes * count_c)).
+
+    [2026-07-25 수정] 처음엔 train_loader를 배치 단위로 순회하며 라벨을 셌는데,
+    --sampler_weighted(WeightedRandomSampler)와 함께 쓰면 loader를 순회하는 순간 이미
+    "재조정된" 분포가 나와서(실측: 원본 [77,41,94] -> 순회 결과 [70,77,65]) 가중치가
+    거의 1.0으로 무의미해지는 버그를 실행 중 발견함(첫 재학습 시도, epoch1 진입 전
+    중단하고 수정). loader.dataset.samples(=PPMIT2Dataset이 들고 있는 원본 샘플
+    리스트)에서 직접 세도록 변경 - sampler 적용 여부와 무관하게 항상 실제 원본 분포를
+    반영함."""
+    counts = [0] * n_classes
+    for s in train_loader.dataset.samples:
+        counts[int(s["label"])] += 1
+    total = sum(counts)
+    weights = [total / (n_classes * c) for c in counts]
+    return torch.tensor(weights, dtype=torch.float32, device=device), counts
+
+
 def train_loop(model, train_loader, val_loader, device, lr, weight_decay, epochs,
-               grad_clip_norm, patience, min_epochs, calibrate_init, log_prefix=""):
+               grad_clip_norm, patience, min_epochs, calibrate_init, log_prefix="", class_weights=None,
+               checkpoint_metric="val_loss"):
     """[2026-07-23 추가] main()의 학습 루프(epoch 순회 + best-validation-loss 체크포인트
     선택 + 조기종료)를 함수로 뽑아냄 - 기존 단일 holdout 실행과 신규 run_kfold() 양쪽에서
     동일 로직을 재사용하기 위함(k-fold라고 학습 방식 자체가 달라지면 안 되므로 완전히
     같은 코드 경로를 사용). 반환값은 main()이 그대로 써온 변수들과 1:1 대응.
-    """
+
+    [2026-07-25 추가] checkpoint_metric="val_loss"(기본, 기존 동작 유지) 또는 "val_acc".
+    논문 Table 5는 "best validation performance" 기준이라고만 되어 있고 accuracy/loss
+    어느 쪽인지 명시가 없음(원문 직접 확인 완료, 표에 Validation Accuracy 열 자체가 없음) -
+    이 프로젝트는 val_loss(연속값이라 45개뿐인 val set에서도 민감하게 반응, 2026-07-20
+    변경 사유 참조)를, 팀원 J는 val_accuracy(동점시 val_loss로 tie-break)를 씀 - 둘 다
+    이 모호한 문구에 대한 서로 다른 해석. "val_acc"를 주면 팀원과 동일한 기준(최고
+    val_acc, 동점시 최저 val_loss)으로 비교 실험 가능."""
     if calibrate_init:
         sample_x, _, _ = next(iter(train_loader))
         before_std, target_std = calibrate_classifier_scale(model, sample_x, device)
         if before_std is not None:
             print(f"{log_prefix}[초기화 보정] classifier 출력 표준편차: {before_std:.2f} -> {target_std:.2f}로 스케일 조정")
 
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss(weight=class_weights)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
 
     history = []
@@ -322,7 +365,13 @@ def train_loop(model, train_loader, val_loader, device, lr, weight_decay, epochs
               f"val_loss={val_loss:.4f} val_acc={val_acc:.4f} ({val_acc*100:.2f}%) val_f1={val_f1:.4f}  "
               f"소요시간={epoch_elapsed:.1f}s (누적 {total_elapsed_so_far:.1f}s)")
 
-        if val_loss < best_val_loss:
+        if checkpoint_metric == "val_acc":
+            # 팀원 J와 동일 기준: val_acc가 더 높으면 갱신, 같으면 val_loss가 더 낮을 때만 갱신(tie-break)
+            is_better = (val_acc > best_val_acc) or (val_acc == best_val_acc and val_loss < best_val_loss)
+        else:
+            is_better = val_loss < best_val_loss
+
+        if is_better:
             best_val_loss = val_loss
             best_val_acc = val_acc
             best_epoch = epoch + 1
@@ -331,9 +380,9 @@ def train_loop(model, train_loader, val_loader, device, lr, weight_decay, epochs
         else:
             no_improve_count += 1
             if epoch + 1 >= min_epochs and no_improve_count >= patience:
-                print(f"{log_prefix}[조기 종료] validation loss가 {patience}epoch 연속 개선되지 않아 "
-                      f"{epoch+1}epoch에서 학습 중단 - best epoch {best_epoch} 가중치 사용 "
-                      f"(best val_loss={best_val_loss:.4f})")
+                metric_desc = f"val_acc={best_val_acc:.4f}" if checkpoint_metric == "val_acc" else f"val_loss={best_val_loss:.4f}"
+                print(f"{log_prefix}[조기 종료] {checkpoint_metric}가 {patience}epoch 연속 개선되지 않아 "
+                      f"{epoch+1}epoch에서 학습 중단 - best epoch {best_epoch} 가중치 사용 (best {metric_desc})")
                 break
 
     elapsed = time.time() - t0
@@ -371,17 +420,24 @@ def run_kfold(args):
         torch.manual_seed(args.seed + fold_idx)  # fold마다 다른 초기화(재현성은 seed+fold로 유지)
 
         train_loader, val_loader, test_loader = build_loaders_from_samples(
-            train_samples, val_samples, test_samples, args.image_dir, args.batch_size
+            train_samples, val_samples, test_samples, args.image_dir, args.batch_size,
+            use_weighted_sampler=getattr(args, "sampler_weighted", False),
         )
 
         model = model_cls(num_classes=3).to(device)
         n_params = sum(p_.numel() for p_ in model.parameters())
 
+        fold_class_weights = None
+        if getattr(args, "class_weighted", False):
+            fold_class_weights, fold_counts = compute_class_weights(train_loader, n_classes=3, device=device)
+            print(f"  [Fold {fold_no}] 클래스 가중치(역빈도, 분포={fold_counts}): "
+                  f"Control={fold_class_weights[0]:.4f} Prodromal={fold_class_weights[1]:.4f} PD={fold_class_weights[2]:.4f}")
+
         loop_result = train_loop(
             model, train_loader, val_loader, device, lr=args.lr, weight_decay=args.weight_decay,
             epochs=args.epochs, grad_clip_norm=args.grad_clip_norm, patience=args.patience,
             min_epochs=args.min_epochs, calibrate_init=args.calibrate_init,
-            log_prefix=f"  [Fold {fold_no}] ",
+            log_prefix=f"  [Fold {fold_no}] ", class_weights=fold_class_weights,
         )
 
         criterion = nn.CrossEntropyLoss()
@@ -526,6 +582,20 @@ def main():
     # 저장함. 지정하지 않으면(기본 None) 기존 단일 holdout 방식 그대로 동작.
     p.add_argument("--kfold", type=int, default=None, choices=[5, 10, 15],
                    help="지정 시 Table5의 k-fold CV를 재현(fold마다 학습, 결과 집계). 미지정시 기존 단일 holdout")
+    # [2026-07-25 추가] 클래스 붕괴(소수 클래스 recall 0%) 대응 - 논문에 없는 자체 결정
+    # 항목이므로 기본값 off로 두고, 명시적으로 지정했을 때만 적용(기존 결과 재현성 유지).
+    p.add_argument("--class_weighted", action="store_true", default=False,
+                   help="train_loader의 실제 클래스 분포로 역빈도 가중치를 계산해 CrossEntropyLoss에 적용(학습 시에만, test/val 평가 loss는 비가중)")
+    # [2026-07-25 추가] class_weighted(손실 가중)만으로는 Prodromal recall이 0%에서 안 움직여
+    # 병행 시도 - WeightedRandomSampler로 train 샘플링 자체를 역빈도로 재조정(val/test는
+    # 실제 분포 그대로 유지, 평가 공정성 위해 손대지 않음). 기본 off, 명시적 지정 시만 적용.
+    p.add_argument("--sampler_weighted", action="store_true", default=False,
+                   help="train_loader를 WeightedRandomSampler(역빈도, 복원추출)로 구성 - class_weighted와 병행 적용 가능")
+    # [2026-07-25 추가] 체크포인트 선택 기준 비교 실험용 - 논문 Table5("best validation
+    # performance")가 accuracy/loss 어느 쪽인지 명시하지 않아 이 프로젝트는 val_loss를
+    # 써왔는데, 팀원 J는 val_acc(동점시 val_loss)를 씀 - 같은 기준으로 바꿔서 비교해보기 위함.
+    p.add_argument("--checkpoint_metric", type=str, default="val_loss", choices=["val_loss", "val_acc"],
+                   help="best-checkpoint 선택 기준. val_loss(기본, 기존 동작) 또는 val_acc(팀원 J와 동일, 동점시 val_loss로 tie-break)")
     args = p.parse_args()
 
     default_hp = VARIANT_DEFAULT_HP[args.variant]
@@ -545,13 +615,22 @@ def main():
         print(f"GPU: {torch.cuda.get_device_name(0)}")
 
     train_loader, val_loader, test_loader = build_loaders(
-        args.csv_path, args.image_dir, args.batch_size, args.seed
+        args.csv_path, args.image_dir, args.batch_size, args.seed,
+        use_weighted_sampler=args.sampler_weighted,
     )
 
     model_cls = VARIANT_MODELS[args.variant]
     model = model_cls(num_classes=3).to(device)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"[모델] {args.variant} ({model_cls.__name__}), 파라미터 수={n_params:,}")
+
+    class_weights = None
+    class_weight_values = None
+    if args.class_weighted:
+        class_weights, class_counts = compute_class_weights(train_loader, n_classes=3, device=device)
+        class_weight_values = [round(w, 4) for w in class_weights.tolist()]
+        print(f"[클래스 가중치] train 분포(Control/Prodromal/PD)={class_counts} -> "
+              f"가중치 Control={class_weight_values[0]:.4f} Prodromal={class_weight_values[1]:.4f} PD={class_weight_values[2]:.4f}")
 
     # [2026-07-23 리팩터] classifier 초기화 스케일 보정은 train_loop() 내부에서 수행됨
     # (calibrate_init=args.calibrate_init로 전달) - 여기서 별도로 호출하면 두 번 적용되는
@@ -566,7 +645,8 @@ def main():
     loop_result = train_loop(
         model, train_loader, val_loader, device, lr=args.lr, weight_decay=args.weight_decay,
         epochs=args.epochs, grad_clip_norm=args.grad_clip_norm, patience=args.patience,
-        min_epochs=args.min_epochs, calibrate_init=args.calibrate_init,
+        min_epochs=args.min_epochs, calibrate_init=args.calibrate_init, class_weights=class_weights,
+        checkpoint_metric=args.checkpoint_metric,
     )
     history = loop_result["history"]
     best_epoch = loop_result["best_epoch"]
@@ -834,6 +914,8 @@ def main():
             "weight_decay": args.weight_decay, "grad_clip_norm": args.grad_clip_norm,
             "calibrate_init": args.calibrate_init, "seed": args.seed,
             "patience": args.patience, "min_epochs": args.min_epochs,
+            "class_weighted": args.class_weighted, "class_weights": class_weight_values,
+            "sampler_weighted": args.sampler_weighted, "checkpoint_metric": args.checkpoint_metric,
         },
         # [2026-07-20 추가] 조기 종료 여부 명시 - actual_epochs < epochs면 patience에 걸려
         # 중단된 것(과적합 신호로 판단, best checkpoint는 항상 정상적으로 선택됨)

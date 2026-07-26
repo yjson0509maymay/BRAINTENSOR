@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-train_cnn3d.py - models.py의 CNN3D(Model-1, Figure2 최종모델) 학습 스크립트.
+train_cnn3d.py - models.py의 CNN3D_Figure2Legacy(Model-1, 1차 모델·Figure2 문자
+그대로 재현) 학습 스크립트.
+
+[2026-07-26 리네이밍] models.py의 CNN3D는 이제 최종 모델(ablation_models.py의
+CNN3D_Variant3)의 별칭으로 바뀌었음 - 이 스크립트가 계속 Figure2 구조를 학습하도록
+CNN3D_Figure2Legacy를 명시적으로 import함(models.CNN3D를 그대로 쓰면 의도와 다르게
+Variant3가 학습됨). 상세: 02_Model_Definition/README.md.
 
 train_resnet.py와 동일한 구조(공용 train_ablation.build_loaders/train_loop/
 evaluate_final 재사용)로 작성. CNN3D는 ablation_models.py의 Base/Variant1~3와
@@ -34,12 +40,12 @@ for _rel in ["02_Model_Definition", "03_Model_Training"]:
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
 
-from models import CNN3D
+from models import CNN3D_Figure2Legacy as CNN3D
 from train_ablation import build_loaders, evaluate_final, train_loop
 
 
 def main():
-    p = argparse.ArgumentParser(description="CNN3D(Model-1, 최종모델) 학습")
+    p = argparse.ArgumentParser(description="CNN3D_Figure2Legacy(Model-1, 1차 모델) 학습")
     p.add_argument("--csv_path", type=str, default=os.path.join(_ROOT, "01_Preprocessing", "data_0713_wsl_v2.csv"))
     p.add_argument("--image_dir", type=str, default=os.path.join(_ROOT, "01_Preprocessing", "전처리_ref21order_v1"))
     p.add_argument("--epochs", type=int, default=30)
@@ -63,7 +69,7 @@ def main():
 
     model = CNN3D(num_classes=3).to(device)
     n_params = sum(p_.numel() for p_ in model.parameters())
-    print(f"[모델] cnn3d (CNN3D, Model-1 최종모델), 파라미터 수={n_params:,}")
+    print(f"[모델] cnn3d (CNN3D_Figure2Legacy, Model-1 1차 모델), 파라미터 수={n_params:,}")
 
     loop_result = train_loop(
         model, train_loader, val_loader, device, lr=args.lr, weight_decay=args.weight_decay,
@@ -86,7 +92,7 @@ def main():
     test_result["best_val_acc"] = best_val_acc
 
     print("\n" + "=" * 60)
-    print(f"CNN3D(Model-1, 최종모델) SoftMax 분류 Accuracy = {test_result['accuracy']*100:.2f}%")
+    print(f"CNN3D_Figure2Legacy(Model-1, 1차 모델) SoftMax 분류 Accuracy = {test_result['accuracy']*100:.2f}%")
     print("(참고: 이 모델은 Table3 Study2 그리드서치 대상이 아니라 논문 비교 목표치 없음)")
     print("=" * 60)
 
@@ -116,7 +122,7 @@ def main():
         "test_recall_macro": round(test_result.get("recall_macro", float("nan")), 4),
         "test_f1_macro": round(test_result.get("f1_macro", float("nan")), 4),
         "elapsed_sec": round(elapsed, 1),
-        "note": "Table3 Study2 그리드서치 대상 아님(ablation variant가 아닌 최종모델) - 논문 비교 목표치 없음",
+        "note": "Table3 Study2 그리드서치 대상 아님(ablation variant가 아닌 1차/Figure2 모델) - 논문 비교 목표치 없음",
     }
     history_rounded = [
         {k: (round(v, 4) if isinstance(v, float) else v) for k, v in epoch_row.items()}

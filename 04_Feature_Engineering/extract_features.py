@@ -11,7 +11,12 @@ from ablation_models import CNN3D_Variant3
 from models import ResNet3D
 from train_ablation import build_loaders
 
-CNN_CKPT = os.path.join(_ROOT, "03_Model_Training", "checkpoints", "ablation_variant3_20260721_225937_acc45.7.pt")
+# [2026-07-26 갱신] 이전 체크포인트(20260721_225937)는 2026-07-24 구조 변경 전 버전이라
+# 현재 CNN3D_Variant3(37,077,123 파라미터)와 shape이 안 맞아 로드 자체가 실패함.
+# class-weighted loss + WeightedRandomSampler + val_acc 체크포인트 기준(팀원 J와 동일)
+# 조합으로 재학습해 클래스 붕괴를 해결한 최신 체크포인트로 교체
+# (Test Acc=50.00%, Control/Prodromal/PD recall=65%/38%/43%, 3개 클래스 전부 recall>0%).
+CNN_CKPT = os.path.join(_ROOT, "03_Model_Training", "checkpoints", "ablation_variant3_20260726_035445_acc50.0.pt")
 RESNET_CKPT = os.path.join(_ROOT, "03_Model_Training", "checkpoints", "resnet3d_20260722_170643_acc54.3.pt")
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
