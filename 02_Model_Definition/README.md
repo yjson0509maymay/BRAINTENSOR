@@ -5,43 +5,49 @@
 
 ## 3D-CNN 파이프라인 단계 (2026-07-26 정리)
 
-3D-CNN은 이 프로젝트에서 두 단계를 거쳐 최종 구조가 확정됐습니다. 어떤 클래스가
-최종 모델인지 헷갈리지 않도록 아래처럼 정리합니다.
+3D-CNN은 이 프로젝트에서 두 단계를 거쳐 최종 구조가 확정됐습니다. 파일명만 보고도
+최종본이 뭔지 알 수 있도록 파일 자체를 분리했습니다.
 
 ```
-1차 모델(Stage 1)                    2차/최종 확정 모델(Stage 2)
-CNN3D_Figure2Legacy                  CNN3D_Variant3
-(models.py, Figure2 다이어그램        (ablation_models.py, Table3 Study2
- 문자 그대로 재현)                     그리드서치 확정 구성 재현)
-        │                                    │
-        │                                    ▼
-        │                          models.py의 CNN3D = 이 클래스의 별칭
-        │                          ("최종 모델을 담는 파일" 요구사항 반영)
-        ▼                                    ▼
-train_cnn3d.py로 학습                train_ablation.py --variant variant3 로 학습
-(참고용, 논문 비교 목표치 없음)         (현재 확정 체크포인트:
-                                      checkpoints/ablation_variant3_20260726_035445_acc50.0.pt)
+1차 모델(Stage 1)              2차/최종 확정 모델(Stage 2)
+cnn3d_figure2.py               ablation_models.py
+CNN3D_Figure2                  (CNN3D_Base/Variant1/Variant1_Untuned/Variant2/CNN3D_Variant3
+(Figure2 다이어그램               - Table3 Study1·2 ablation 실험 전체 기록)
+ 문자 그대로 재현)                        │
+        │                      CNN3D_Variant3 = ablation 중 가장 성공적인 CNN
+        │                                        │
+        │                                        ▼
+        │                      final_models.py
+        │                      CNN3D(= CNN3D_Variant3 별칭) + ResNet3D
+        │                      "최종 모델을 담는 파일" - 파일명 자체로 최종본 표시
+        ▼                                        ▼
+train_cnn3d.py로 학습            train_ablation.py --variant variant3 (CNN) /
+(참고용, 논문 비교 목표치 없음)     train_resnet.py (ResNet) 로 학습
+                                (CNN 현재 확정 체크포인트:
+                                checkpoints/ablation_variant3_20260726_035445_acc50.0.pt)
 ```
 
-**왜 파일명에 `01_`/`02_`/`final_`을 안 붙였는가**: Python은 숫자로 시작하는 모듈명을
-`import`할 수 없어서(`import 01_models`는 문법 오류), 파일명 대신 **클래스명**으로
-단계를 표시합니다 — `CNN3D_Figure2Legacy`(1차) vs `CNN3D_Variant3`/`CNN3D`(최종).
+**번호 접두사(`01_`/`02_`) 대신 서술적인 파일명을 씁니다** — 어차피 파일명에 굳이
+번호를 붙이지 않아도, `cnn3d_figure2.py`(1차) vs `final_models.py`(최종)라는 이름
+자체가 역할을 드러냅니다. 참고로 Python은 숫자로 시작하는 모듈명을 `import`할 수
+없다는 제약도 있습니다(`import 01_models`는 문법 오류).
 
 ## 구성
 
-| 파일 | 내용 |
-|---|---|
-| `ablation_models.py` | Table 3 ablation 4종 전부 구현: `CNN3D_Base`(8계층), `CNN3D_Variant1`(9계층), `CNN3D_Variant1_Untuned`(Study1 튜닝전 재현용), `CNN3D_Variant2`(17계층), **`CNN3D_Variant3`(24계층, **최종 확정 모델**, Table3 Study2 그리드서치 결과 재현)** |
-| `models.py` | `CNN3D_Figure2Legacy`(1차 모델, Figure2 다이어그램을 직접 재현 - 채널 32→64→128→256→512→1024→512→256, FC-1/FC-2 각 1000차원 → concat 2000차원) / **`CNN3D`(= `CNN3D_Variant3`의 별칭, 최종 모델)** / `ResNet3D`(15계층 = Residual Block 5개×3유닛, FC-4 1000차원, Variant3 논의와 무관한 별개 모델) |
+| 파일 | 내용 | 역할 |
+|---|---|---|
+| `cnn3d_figure2.py` | `CNN3D_Figure2` | 1차 모델 - Figure2 다이어그램을 직접 재현(채널 32→64→128→256→512→1024→512→256, FC-1/FC-2 각 1000차원 → concat 2000차원) |
+| `ablation_models.py` | `CNN3D_Base`(8계층), `CNN3D_Variant1`(9계층), `CNN3D_Variant1_Untuned`(Study1 튜닝전 재현용), `CNN3D_Variant2`(17계층), `CNN3D_Variant3`(24계층) | Table 3 ablation 실험 전체 기록. **`CNN3D_Variant3`가 이 중 가장 성공적인 CNN 모델(Table3 Study2 그리드서치 확정 구성)** |
+| **`final_models.py`** | **`CNN3D`**(= `CNN3D_Variant3`의 별칭) + **`ResNet3D`**(15계층 = Residual Block 5개×3유닛, FC-4 1000차원) | **최종 모델을 담는 파일** - 이 프로젝트가 실제로 채택한 CNN·ResNet 둘만 존재 |
 
-**클래스 본체는 각 파일에 하나씩만 존재**합니다 — `models.py`의 `CNN3D`는 `ablation_models.py`의
-`CNN3D_Variant3`를 import해서 이름만 다시 노출한 별칭이지, 코드를 복제한 게 아닙니다
-(구조를 두 곳에 중복 정의하면 한쪽만 고치고 잊어버리는 사고가 나기 쉬워서 - 이
-프로젝트에서 실제로 몇 번 겪은 문제입니다).
+**클래스 본체는 각 파일에 하나씩만 존재**합니다 — `final_models.py`의 `CNN3D`는
+`ablation_models.py`의 `CNN3D_Variant3`를 import해서 이름만 다시 노출한 별칭이지,
+코드를 복제한 게 아닙니다(구조를 두 곳에 중복 정의하면 한쪽만 고치고 잊어버리는
+사고가 나기 쉬워서 - 이 프로젝트에서 실제로 몇 번 겪은 문제입니다).
 
 ## ⚠️ "FV-3"라는 이름이 두 군데서 다른 뜻으로 쓰입니다 - 헷갈리지 말 것
 
-1. **CNN3D 계열(`CNN3D_Figure2Legacy`, `CNN3D`/`CNN3D_Variant3`) 내부 FV-3(=fv3)**:
+1. **CNN3D 계열(`CNN3D_Figure2`, `CNN3D_Variant3`/`final_models.CNN3D`) 내부 FV-3(=fv3)**:
    각 모델 자기 자신의 SoftMax 분류기에 들어가는 값. FC-1(1000)+FC-2(1000)을
    **단순 concat**해서 2000차원. 이건 모델 구조 자체의 일부이고 두 모델 다 동일한
    방식(둘 다 `forward(return_features=True)`로 확인 가능).
@@ -56,7 +62,7 @@ train_cnn3d.py로 학습                train_ablation.py --variant variant3 로
 ## 논문에 없어서 자체 결정한 값 (근거는 파일 상단 docstring 참고)
 
 - Conv3D stride=1, padding=1
-- `CNN3D_Figure2Legacy`의 Flatten 차원을 논문 명시값(12544)에 맞추기 위한 depth-collapse 방식
+- `CNN3D_Figure2`의 Flatten 차원을 논문 명시값(12544)에 맞추기 위한 depth-collapse 방식
 - `ablation_models.py` Base/Variant1~3의 conv 채널 폭(논문이 개수만 명시, 폭은 미기재)
 - 3D-ResNet 채널 폭(64→128→256→512→512, 논문 Figure 3에 수치 없음)
 
@@ -65,18 +71,23 @@ train_cnn3d.py로 학습                train_ablation.py --variant variant3 로
 ## 빠른 확인
 
 ```bash
-python models.py
-# CNN3D_Figure2Legacy(1차) logits: torch.Size([2, 3]) | fv3: torch.Size([2, 2000]) | flatten_dim: 12544
-# CNN3D(최종=Variant3)    logits: torch.Size([2, 3]) | fv3: torch.Size([2, 2000]) | gmp_dim: 256
+python cnn3d_figure2.py
+# CNN3D_Figure2(1차) logits: torch.Size([2, 3]) | fv3: torch.Size([2, 2000]) | flatten_dim: 12544
+
+python final_models.py
+# CNN3D(최종=Variant3) logits: torch.Size([2, 3]) | fv3: torch.Size([2, 2000]) | gmp_dim: 256
 # ResNet3D logits: torch.Size([2, 3]) | fc4: torch.Size([2, 1000])
 ```
 
 ## 최종 모델을 코드에서 쓰는 법
 
 ```python
-from models import CNN3D          # = ablation_models.CNN3D_Variant3 (최종 모델)
-from models import ResNet3D       # Model-2, 그대로
+from final_models import CNN3D      # = ablation_models.CNN3D_Variant3 (최종 모델)
+from final_models import ResNet3D   # Model-2, 최종 모델
 
-# 1차 모델(Figure2, 참고/재현용)을 명시적으로 쓰고 싶을 때만:
-from models import CNN3D_Figure2Legacy
+# 1차 모델(Figure2, 참고/재현용)을 쓰고 싶을 때만:
+from cnn3d_figure2 import CNN3D_Figure2
+
+# ablation 실험 과정 전체(Base/V1/V2/V3)를 보고 싶을 때:
+from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant2, CNN3D_Variant3
 ```

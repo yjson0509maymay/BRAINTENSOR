@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-train_cnn3d.py - models.py의 CNN3D_Figure2Legacy(Model-1, 1차 모델·Figure2 문자
+train_cnn3d.py - cnn3d_figure2.py의 CNN3D_Figure2(Model-1, 1차 모델·Figure2 문자
 그대로 재현) 학습 스크립트.
 
-[2026-07-26 리네이밍] models.py의 CNN3D는 이제 최종 모델(ablation_models.py의
-CNN3D_Variant3)의 별칭으로 바뀌었음 - 이 스크립트가 계속 Figure2 구조를 학습하도록
-CNN3D_Figure2Legacy를 명시적으로 import함(models.CNN3D를 그대로 쓰면 의도와 다르게
-Variant3가 학습됨). 상세: 02_Model_Definition/README.md.
+[2026-07-26 파일 분리] 원래 models.py 안에 최종 모델(Variant3)과 같이 있던 1차 모델을
+cnn3d_figure2.py로 분리하고, 최종 모델은 final_models.py(CNN3D=CNN3D_Variant3 별칭 +
+ResNet3D)로 옮김 - 파일명만으로 어느 게 최종본인지 알 수 있게 하기 위함. 상세:
+02_Model_Definition/README.md.
 
 train_resnet.py와 동일한 구조(공용 train_ablation.build_loaders/train_loop/
 evaluate_final 재사용)로 작성. CNN3D는 ablation_models.py의 Base/Variant1~3와
@@ -40,7 +40,7 @@ for _rel in ["02_Model_Definition", "03_Model_Training"]:
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
 
-from models import CNN3D_Figure2Legacy as CNN3D
+from cnn3d_figure2 import CNN3D_Figure2 as CNN3D
 from train_ablation import build_loaders, evaluate_final, train_loop
 
 
