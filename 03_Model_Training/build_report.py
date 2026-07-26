@@ -62,11 +62,13 @@ CKPT_FILES = {
     "cnn3d": "cnn3d_20260724_015432_acc45.7.pt",
     "resnet3d": "resnet3d_20260722_170643_acc54.3.pt",
 }
+# [2026-07-26 갱신] "6개 모델 아니고 base/variant1/variant2는 지워달라"는 요청 -
+# 리포트에는 최종 확정 모델(variant3)과 1차/참고 모델(cnn3d=Figure2), ResNet3D만
+# 남기고 ablation 중간 단계(base/variant1/variant2)는 제외. 코드/RUN_FILES/CKPT_FILES
+# 정의는 그대로 남겨둠(ablation_models.py 자체에는 이 클래스들이 여전히 존재하고,
+# 나중에 다시 필요하면 ALL_VARIANTS에 도로 추가하면 됨).
 ABLATION_VARIANTS = ["base", "variant1", "variant2", "variant3"]
-# [2026-07-24 추가] cnn3d(models.py CNN3D, Model-1 최종모델) - ablation 5개(Table3
-# Study2 그리드서치 대상)와 달리 논문의 "제안 아키텍처"(Figure2) 자체를 재현한 것이라
-# 별도 카테고리로 분류. MODEL_TYPE 딕셔너리 참조.
-ALL_VARIANTS = ABLATION_VARIANTS + ["cnn3d", "resnet3d"]
+ALL_VARIANTS = ["variant3", "cnn3d", "resnet3d"]
 MODEL_TYPE = {
     "base": "ablation", "variant1": "ablation", "variant2": "ablation",
     # [2026-07-26 갱신] models.py 파일 분리(cnn3d_figure2.py=1차 / final_models.py=최종)
