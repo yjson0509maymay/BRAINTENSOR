@@ -31,6 +31,19 @@ modules"(p.7) - 즉 CNN 쪽(FV-3, extract_features.py의 Algorithm1 결과)과 R
 import numpy as np
 from sklearn.cross_decomposition import CCA
 
+# [2026-07-26 재정정] 2026-07-24에 "논문이 상한을 언급하지 않는다"는 이유로 무상한
+# (수학적 최댓값, min(n_samples-1,p,q))으로 바꿨는데, 실제로 train=212개 샘플에
+# n_components=211이 나와 샘플 수와 성분 수가 거의 1:1이 되는 문제가 발견됨
+# (2026-07-26 run_real_pipeline.py 실행 결과 분석) - 뒤쪽 성분 대부분이 진짜
+# 상관관계가 아니라 훈련 데이터 노이즈를 과적합했을 가능성이 높고, 이 노이즈 섞인
+# 422차원(z_concat) 공간에서 WOA가 특징을 고르다 보니 회차마다 선택 특징 수가
+# 1개~364개로 요동치는 등 다운스트림 불안정성의 원인으로 추정됨(CCA+WOA 결과
+# 30.22%가 Variant3 단독 50.00%보다 낮게 나온 것과 연관 가능성). 논문에 상한이
+# 없다는 사실 자체는 맞지만, 이 프로젝트의 작은 표본 규모(212개)에서는 "논문
+# 그대로"가 통계적으로 불안정한 결과를 낳는다고 판단해 과거(2026-07-24 이전)에
+# 썼던 상한값(100)을 다시 적용.
+MAX_N_COMPONENTS = 100
+
 
 def cca_fuse(fv_a, fv_b, n_components=None, fitted_cca=None):
     """
@@ -44,8 +57,10 @@ def cca_fuse(fv_a, fv_b, n_components=None, fitted_cca=None):
     """
     n_samples = fv_a.shape[0]
     if n_components is None:
-        # [2026-07-24 정정] 임의 상한(100) 제거 - CCA의 수학적 최댓값(min(n-1,p,q))을 그대로 사용
-        n_components = max(1, min(n_samples - 1, fv_a.shape[1], fv_b.shape[1]))
+        # [2026-07-26 재정정] 수학적 최댓값(min(n-1,p,q))에 MAX_N_COMPONENTS 상한을
+        # 다시 적용 - 파일 상단 changelog 참조(작은 표본에서 과적합 방지 목적).
+        math_max = max(1, min(n_samples - 1, fv_a.shape[1], fv_b.shape[1]))
+        n_components = min(math_max, MAX_N_COMPONENTS)
 
     if fitted_cca is not None:
         cca = fitted_cca
