@@ -30,8 +30,13 @@ _ROOT = r"D:\new tensor"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_ROOT, "02_Model_Definition"))
 sys.path.insert(0, os.path.join(_ROOT, "03_Model_Training"))
+# [2026-07-26 추가] compute_confusion/compute_confusion.analyze_split이 05_Model_Evaluation로
+# 옮겨진 뒤 이 경로가 빠져 있어 ModuleNotFoundError 발생 - 추가.
+sys.path.insert(0, os.path.join(_ROOT, "05_Model_Evaluation"))
 
-TEMPLATE_FILE = r"C:\Users\user\Downloads\cnn_training_report (1).xlsx"
+# [2026-07-26 갱신] "cnn_training_report (1).xlsx"는 Downloads에서 이미 정리돼 없어짐 -
+# 같은 내용의 팀원 파일(cnn_training_report_J.xlsx)로 교체.
+TEMPLATE_FILE = r"C:\Users\user\Downloads\cnn_training_report_J.xlsx"
 OUT_FILE = r"C:\Users\user\Downloads\cnn_training_report_new_tensor_내결과.xlsx"
 
 RESULTS_DIR = os.path.join(_ROOT, "03_Model_Training", "results")
@@ -41,7 +46,11 @@ RUN_FILES = {
     "base": "ablation_base_20260721_234341_acc52.2.json",
     "variant1": "ablation_variant1_20260721_205719_acc56.5.json",
     "variant2": "ablation_variant2_20260722_011833_acc26.1.json",
-    "variant3": "ablation_variant3_20260721_225937_acc45.7.json",
+    # [2026-07-26 갱신] 이전 파일(20260721_225937)은 2026-07-24 구조 변경 전 버전이라
+    # 지금 CNN3D_Variant3와 shape이 안 맞아 로드 자체가 실패함. class-weighted loss +
+    # WeightedRandomSampler + val_acc 체크포인트 기준(팀원 J와 동일) 조합으로 재학습해
+    # 클래스 붕괴를 해결한 최신 결과로 교체(Test Acc 50.00%, 3개 클래스 전부 recall>0%).
+    "variant3": "ablation_variant3_20260726_035445_acc50.0.json",
     "cnn3d": "cnn3d_20260724_015432_acc45.7.json",
     "resnet3d": "resnet3d_20260722_170643_acc54.3.json",
 }
@@ -49,7 +58,7 @@ CKPT_FILES = {
     "base": "ablation_base_20260721_234341_acc52.2.pt",
     "variant1": "ablation_variant1_20260721_205719_acc56.5.pt",
     "variant2": "ablation_variant2_20260722_011833_acc26.1.pt",
-    "variant3": "ablation_variant3_20260721_225937_acc45.7.pt",
+    "variant3": "ablation_variant3_20260726_035445_acc50.0.pt",
     "cnn3d": "cnn3d_20260724_015432_acc45.7.pt",
     "resnet3d": "resnet3d_20260722_170643_acc54.3.pt",
 }
@@ -59,8 +68,11 @@ ABLATION_VARIANTS = ["base", "variant1", "variant2", "variant3"]
 # 별도 카테고리로 분류. MODEL_TYPE 딕셔너리 참조.
 ALL_VARIANTS = ABLATION_VARIANTS + ["cnn3d", "resnet3d"]
 MODEL_TYPE = {
-    "base": "ablation", "variant1": "ablation", "variant2": "ablation", "variant3": "ablation",
-    "cnn3d": "final_model", "resnet3d": "resnet",
+    "base": "ablation", "variant1": "ablation", "variant2": "ablation",
+    # [2026-07-26 갱신] models.py 파일 분리(cnn3d_figure2.py=1차 / final_models.py=최종)
+    # 작업으로 용어 정리됨 - variant3가 이제 명실상부한 최종 모델(final_models.py의
+    # CNN3D가 이 클래스의 별칭), cnn3d(Figure2)는 1차/참고 모델로 재분류.
+    "variant3": "final_model", "cnn3d": "legacy_model", "resnet3d": "resnet",
 }
 
 # [2026-07-23 추가] 내부 코드 식별자(base/variant1/.../resnet3d)를 시트에 그대로 적으면
@@ -72,9 +84,9 @@ DISPLAY_NAME = {
     "base": "Base (CNN Ablation, 8-layer, Table3 Study2)",
     "variant1": "Variant 1 (CNN Ablation, 9-layer, Table3 Study2)",
     "variant2": "Variant 2 (CNN Ablation, 17-layer, Table3 Study2)",
-    "variant3": "Variant 3 (CNN Ablation, 24-layer, Table3 Study2)",
-    "cnn3d": "CNN3D (Model-1 최종모델, 24-layer, Figure2 직접 재현)",
-    "resnet3d": "ResNet3D (Model-2, 15-layer, Figure3/Table5)",
+    "variant3": "Variant 3 (CNN 최종 확정 모델, 24-layer, Table3 Study2 그리드서치 결과)",
+    "cnn3d": "CNN3D_Figure2 (1차 모델, 24-layer, Figure2 다이어그램 직접 재현)",
+    "resnet3d": "ResNet3D (Model-2 최종 확정 모델, 15-layer, Figure3/Table5)",
 }
 
 PAPER_ACC = {
@@ -109,11 +121,14 @@ def compute_confusion(variant):
 
 
 def model_structure_rows(variant):
+    # [2026-07-26 갱신] models.py가 cnn3d_figure2.py(1차)/final_models.py(최종)로
+    # 분리됨에 따라 import 경로 갱신.
     from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant2, CNN3D_Variant3
-    from models import ResNet3D, CNN3D
+    from final_models import ResNet3D
+    from cnn3d_figure2 import CNN3D_Figure2
     cls_map = {
         "base": CNN3D_Base, "variant1": CNN3D_Variant1, "variant2": CNN3D_Variant2,
-        "variant3": CNN3D_Variant3, "cnn3d": CNN3D, "resnet3d": ResNet3D,
+        "variant3": CNN3D_Variant3, "cnn3d": CNN3D_Figure2, "resnet3d": ResNet3D,
     }
     m = cls_map[variant]()
     rows = []
@@ -239,7 +254,7 @@ ASSUMPTIONS_COMMON = [
     ("paper_disclosed", "data_augmentation", "없음 (Methods에 언급만 있고 구체 기법 미기재 - 우리는 미구현)"),
     ("project_decisions", "random_seed", 42),
     ("project_decisions", "split_method", "subject-level 70/15/15 holdout (dataset.py get_holdout_split, 기본 실행) / k-fold 실행시 get_kfold_splits_with_val (Table5 k=5 재현, 2026-07-23 추가 - fold 내부 val 분리 방식은 자체결정, dataset.py docstring 참조)"),
-    ("project_decisions", "checkpoint_metric", "validation loss 최저 시점(2026-07-21 변경) - val_acc는 45개 검증샘플 기준 양자화가 심해 오판 유발 확인됨"),
+    ("project_decisions", "checkpoint_metric", "기본값: validation loss 최저 시점(2026-07-21 변경) - val_acc는 45개 검증샘플 기준 양자화가 심해 오판 유발 확인됨. 단, variant3 최종 체크포인트는 팀원 J와 동일 기준(val_acc 최고)으로 재학습해 클래스 붕괴 해결 - 모델별 실제 값은 Run Settings 시트 checkpoint_selection 참조"),
     ("project_decisions", "gradient_clip_norm", "1.0 - 논문 미기재, classifier 로짓 폭주 방지용 자체결정"),
     ("project_decisions", "preprocessing", "01_Preprocessing/전처리_ref21order_v1 (BET->ANTsPy 정합->min-max 정규화->56^3 리사이즈, N4 비활성)"),
 ]
@@ -386,6 +401,22 @@ def main():
         s = summaries[v]["summary"]
         hp = s["hyperparams"]
         paper = PAPER_ACC[v]
+        # [2026-07-26 갱신] class_weighted/sampler_weighted/checkpoint_metric은
+        # 2026-07-25에 train_ablation.py에 추가된 옵션이라 그 이전 결과 JSON에는
+        # 필드 자체가 없음 - hp.get()으로 없으면 그 시절 실제 동작(비가중/val_loss
+        # 기준)을 그대로 반영, 있으면(신규 Variant3 등) 실제 값을 그대로 표시.
+        class_weighted = hp.get("class_weighted", False)
+        sampler_weighted = hp.get("sampler_weighted", False)
+        checkpoint_metric = hp.get("checkpoint_metric", "val_loss")
+        loss_desc = (
+            f"CrossEntropyLoss(class_weighted={class_weighted}"
+            + (f", weights={hp.get('class_weights')}" if class_weighted else "")
+            + ")"
+        )
+        checkpoint_desc = (
+            "highest validation accuracy (tie-break: lowest validation loss)"
+            if checkpoint_metric == "val_acc" else "lowest validation loss"
+        )
         settings = [
             ("paper_batch_size", hp["batch_size"]), ("learning_rate", hp["lr"]),
             ("epochs", hp["epochs"]), ("weight_decay", hp["weight_decay"]),
@@ -395,18 +426,22 @@ def main():
             ("effective_batch_size", hp["batch_size"]),
             ("batch_mode", "direct (gradient accumulation 미사용)"),
             ("optimizer", "Adam"),
-            ("loss", "CrossEntropyLoss without class weights or label smoothing"),
+            ("loss", loss_desc),
             ("amp", False), ("scheduler", "none"),
-            ("gradient_clipping", hp["grad_clip_norm"]), ("class_weighting", "none"),
+            ("gradient_clipping", hp["grad_clip_norm"]),
+            ("class_weighting", "inverse frequency (train 분포 기준)" if class_weighted else "none"),
+            ("sampler", "WeightedRandomSampler (역빈도, 복원추출)" if sampler_weighted else "none (shuffle=True)"),
             ("label_smoothing", 0), ("dropout", 0),
-            ("checkpoint_selection", "lowest validation loss"),
+            ("checkpoint_selection", checkpoint_desc),
             ("patience", hp["patience"]), ("min_epochs", hp["min_epochs"]),
             ("random_seed", hp["seed"]), ("calibrate_init", hp["calibrate_init"]),
         ]
         if v == "resnet3d":
             settings.append(("note", "paper_accuracy는 Table4 GB(FC-4) 결과(90.0%) 참고용 - 이 표의 test_accuracy(ResNet SoftMax 직접분류)와 파이프라인 단계가 달라 직접비교 불가"))
         if v == "cnn3d":
-            settings.append(("note", "paper_accuracy는 CNN3D_Variant3(Table3 Study2, 같은 24-layer 최종모델의 다른 해석)의 보고값을 참고용으로 표시 - CNN3D 자체는 그리드서치 대상이 아니라 엄밀한 비교 기준 아님. 2026-07-24 학습 결과 전 샘플 PD 예측(완전 클래스 붕괴) - Assumptions 시트 참조"))
+            settings.append(("note", "1차 모델(Figure2 직접 재현, cnn3d_figure2.py) - 2026-07-24 학습 결과 전 샘플 PD 예측(완전 클래스 붕괴), 이후 재학습 안 함. 최종 모델은 variant3(final_models.py의 CNN3D) 참조"))
+        if v == "variant3":
+            settings.append(("note", "2026-07-26: class_weighted+sampler+val_acc 체크포인트 기준 조합으로 재학습해 클래스 붕괴 해결(이전 시도는 Prodromal recall 항상 0% - 세션_기록_클래스붕괴_대응_ClassWeight_Sampler.md 참조). final_models.py의 CNN3D가 이 체크포인트의 별칭"))
         for key, val_ in settings:
             if r > orig_max_row:
                 apply_ref_format(ws, r, ref_formats)
