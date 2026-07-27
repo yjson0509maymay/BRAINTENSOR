@@ -88,9 +88,15 @@ class ResidualBlock3D(nn.Module):
 
 
 class ResNet3D(nn.Module):
-    """Model-2: Improved 3D-ResNet (Figure 3 사양, 15 layers = 5 Residual Block x 3 unit)"""
+    """Model-2: Improved 3D-ResNet (Figure 3 사양, 15 layers = 5 Residual Block x 3 unit)
 
-    def __init__(self, num_classes=3, in_channels=1):
+    [2026-07-26 추가] dropout - 파라미터 94,998,051개에 train 샘플이 212개뿐이라
+    실측 과적합 확인됨(Train Acc 65.09% vs Val Acc 46.67%, Best Validation 시트 참조).
+    Table5(논문)에 dropout 항목 자체가 없어 자유롭게 결정 가능한 영역 - FC-4와
+    classifier 사이에 추가(가장 표준적인 위치). Dropout은 학습 파라미터가 없는
+    레이어라 기존 체크포인트(dropout 없이 학습된 것) 로드에도 영향 없음."""
+
+    def __init__(self, num_classes=3, in_channels=1, dropout=0.5):
         super().__init__()
         # Conv3D Block x2 (선행 stem, Figure 3 Stage 2-3)
         self.stem = nn.Sequential(
@@ -128,6 +134,7 @@ class ResNet3D(nn.Module):
         # 의미). Figure2/3의 "FV-3/4 x 2000" 다이어그램 라벨이 이 문맥에서 오히려
         # 오기(誤記)로 판단 - 원래 값(1000)으로 되돌림.
         self.fc4 = nn.Linear(512, 1000)          # FC-4: 1000 features (본문 "Feature extraction" 절 기준)
+        self.dropout = nn.Dropout(p=dropout)
         self.classifier = nn.Linear(1000, num_classes)
 
     def forward(self, x, return_features=False):
@@ -140,7 +147,10 @@ class ResNet3D(nn.Module):
         x = torch.flatten(x, start_dim=1)
 
         fc4_feat = self.fc4(x)
-        logits = self.classifier(fc4_feat)
+        # [2026-07-26 추가] dropout은 classifier 입력 직전에만 적용 - fc4_feat 자체는
+        # (04_Feature_Engineering의 CCA 융합 등에서) 원래 값 그대로 재사용해야 하므로
+        # dropout 적용 전 값을 return_features로 반환.
+        logits = self.classifier(self.dropout(fc4_feat))
 
         if return_features:
             return logits, {"fc4": fc4_feat}

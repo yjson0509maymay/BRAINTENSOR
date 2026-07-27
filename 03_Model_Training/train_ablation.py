@@ -90,7 +90,7 @@ for _rel in ["02_Model_Definition", "03_Model_Training"]:
         sys.path.insert(0, _p)
 
 from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant1_Untuned, CNN3D_Variant2, CNN3D_Variant3
-from dataset import get_holdout_split, get_kfold_splits_with_val, PPMIT2Dataset
+from dataset import get_holdout_split, get_kfold_splits_with_val, PPMIT2Dataset, augment_volume_3d
 
 try:
     from sklearn.metrics import accuracy_score, precision_recall_fscore_support, classification_report
@@ -130,20 +130,28 @@ VARIANT_DEFAULT_HP = {
 
 
 def build_loaders_from_samples(train_samples, val_samples, test_samples, image_dir, batch_size,
-                                use_weighted_sampler=False):
+                                use_weighted_sampler=False, use_augmentation=False):
     """샘플 리스트(dict)를 직접 받아 DataLoader 3개를 만듦. build_loaders()의
     csv holdout 분할 부분과 k-fold 분할(run_kfold) 양쪽에서 공통으로 재사용.
 
     [2026-07-25 추가] use_weighted_sampler=True면 train_loader만 WeightedRandomSampler로
     바꿔 소수 클래스(Prodromal)가 더 자주 뽑히도록 함 - class_weighted(손실 가중)와 병행
     적용 목적(둘 다 역빈도 기반이지만 하나는 loss 가중, 하나는 샘플링 빈도 자체를 조정).
-    val/test는 실제 분포 그대로 평가해야 하므로 대상에서 제외."""
+    val/test는 실제 분포 그대로 평가해야 하므로 대상에서 제외.
+
+    [2026-07-26 추가] use_augmentation=True면 train_ds에 dataset.augment_volume_3d()를
+    on-the-fly transform으로 적용(회전/뒤집기/스케일/노이즈, dataset.py 참조) - 이미
+    구현돼 있었지만 어떤 학습 스크립트도 실제로 안 쓰고 있었음. ResNet3D 과적합
+    대응(Dropout과 병행) 목적으로 처음 실사용. val/test는 항상 원본 그대로 평가."""
     exists = lambda s: os.path.exists(os.path.join(image_dir, f"{s['sample_id']}.nii.gz"))
     train_samples = [s for s in train_samples if exists(s)]
     val_samples = [s for s in val_samples if exists(s)]
     test_samples = [s for s in test_samples if exists(s)]
 
-    train_ds = PPMIT2Dataset(train_samples, image_dir, transform=None)
+    train_transform = (lambda x: augment_volume_3d(x, np.random.default_rng())) if use_augmentation else None
+    if use_augmentation:
+        print("[Augmentation] train에만 augment_volume_3d 적용(회전/뒤집기/스케일/노이즈)")
+    train_ds = PPMIT2Dataset(train_samples, image_dir, transform=train_transform)
     val_ds = PPMIT2Dataset(val_samples, image_dir, transform=None)
     test_ds = PPMIT2Dataset(test_samples, image_dir, transform=None)
 
@@ -164,10 +172,11 @@ def build_loaders_from_samples(train_samples, val_samples, test_samples, image_d
     return train_loader, val_loader, test_loader
 
 
-def build_loaders(csv_path, image_dir, batch_size, seed, use_weighted_sampler=False):
+def build_loaders(csv_path, image_dir, batch_size, seed, use_weighted_sampler=False, use_augmentation=False):
     train_samples, val_samples, test_samples = get_holdout_split(csv_path, seed=seed)
     return build_loaders_from_samples(train_samples, val_samples, test_samples, image_dir, batch_size,
-                                       use_weighted_sampler=use_weighted_sampler)
+                                       use_weighted_sampler=use_weighted_sampler,
+                                       use_augmentation=use_augmentation)
 
 
 @torch.no_grad()

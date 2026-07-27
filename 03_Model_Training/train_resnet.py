@@ -203,6 +203,20 @@ def main():
     p.add_argument("--patience", type=int, default=5)
     p.add_argument("--min_epochs", type=int, default=15)
     p.add_argument("--no_calibrate_init", action="store_false", dest="calibrate_init", default=True)
+    # [2026-07-26 추가] 과적합 대응(Best Validation 시트에서 Train Acc 65.09% vs
+    # Val Acc 46.67% 확인) - Dropout + Data Augmentation 병행 시도. 둘 다 논문
+    # Table5에 없는 자체결정 항목이라 기본값 없이 명시적으로 켜야 적용됨.
+    p.add_argument("--dropout", type=float, default=0.0,
+                   help="ResNet3D의 FC-4->classifier 사이 Dropout 확률(기본 0=미적용). 과적합 대응시 0.5 권장")
+    p.add_argument("--augment", action="store_true", default=False,
+                   help="train에 dataset.augment_volume_3d(회전/뒤집기/스케일/노이즈) 적용")
+    # [2026-07-27 추가] train_ablation.py에는 이미 있던 옵션인데 이 스크립트엔 빠져
+    # 있었음 - 30epoch 내내 val_acc가 26~53%로 크게 요동치는데 val_loss 최저 기준으로
+    # 고르면 중간 정도 성능(46.67%)인 epoch이 뽑히고 더 나은 epoch(51.11%)을 지나치는
+    # 문제를 실측으로 확인(dropout+augment 재학습 결과) - Variant3에서 이미 겪었던
+    # 것과 같은 패턴.
+    p.add_argument("--checkpoint_metric", type=str, default="val_loss", choices=["val_loss", "val_acc"],
+                   help="best-checkpoint 선택 기준. val_loss(기본) 또는 val_acc")
     # [2026-07-23 추가] train_ablation.py와 동일한 목적 - Table5 "k-fold CV=5" 반영
     p.add_argument("--kfold", type=int, default=None, choices=[5, 10, 15],
                    help="지정 시 Table5의 k-fold CV를 재현(fold마다 학습, 결과 집계). 미지정시 기존 단일 holdout")
@@ -218,9 +232,14 @@ def main():
     if device.type == "cuda":
         print(f"GPU: {torch.cuda.get_device_name(0)}")
 
-    train_loader, val_loader, test_loader = build_loaders(args.csv_path, args.image_dir, args.batch_size, args.seed)
+    train_loader, val_loader, test_loader = build_loaders(
+        args.csv_path, args.image_dir, args.batch_size, args.seed,
+        use_augmentation=args.augment,
+    )
 
-    model = ResNet3D(num_classes=3).to(device)
+    model = ResNet3D(num_classes=3, dropout=args.dropout).to(device)
+    if args.dropout > 0:
+        print(f"[Dropout] FC-4->classifier 사이 p={args.dropout}")
     n_params = sum(p_.numel() for p_ in model.parameters())
     print(f"[모델] resnet3d (ResNet3D), 파라미터 수={n_params:,}")
 
@@ -231,11 +250,13 @@ def main():
         model, train_loader, val_loader, device, lr=args.lr, weight_decay=args.weight_decay,
         epochs=args.epochs, grad_clip_norm=args.grad_clip_norm, patience=args.patience,
         min_epochs=args.min_epochs, calibrate_init=args.calibrate_init,
+        checkpoint_metric=args.checkpoint_metric,
     )
     history = loop_result["history"]
     best_epoch = loop_result["best_epoch"]
     best_val_acc = loop_result["best_val_acc"]
     best_val_loss = loop_result["best_val_loss"]
+    best_state = loop_result["best_state"]
     elapsed = loop_result["elapsed"]
     actual_epochs = loop_result["actual_epochs"]
     print(f"\n총 학습 시간: {elapsed:.1f}s")
@@ -268,6 +289,8 @@ def main():
             "weight_decay": args.weight_decay, "grad_clip_norm": args.grad_clip_norm,
             "calibrate_init": args.calibrate_init, "seed": args.seed,
             "patience": args.patience, "min_epochs": args.min_epochs,
+            "dropout": args.dropout, "augment": args.augment,
+            "checkpoint_metric": args.checkpoint_metric,
         },
         "n_params": n_params,
         "actual_epochs": actual_epochs,
