@@ -5,7 +5,7 @@ cnn3d_figure2.py - 1차 모델(Stage 1): 3D-CNN, Figure 2 사양을 문자 그�
 [2026-07-26 분리] 원래 models.py 안에 CNN3D_Figure2Legacy라는 이름으로 최종 모델
 (ablation_models.py의 CNN3D_Variant3)과 한 파일에 같이 있었는데, "1차 모델은 별도
 파일로 분리해 저장해달라"는 요청에 따라 이 파일로 옮김. 최종 모델은
-final_models.py(CNN3D=CNN3D_Variant3 별칭 + ResNet3D) 참조.
+final_cnn.py(CNN3D=CNN3D_Variant3 별칭)와 final_resnet.py(ResNet3D) 참조.
 
 근거 문서: 05_Document/모델_아키텍처_분석.md (Priyadharshini et al., Sci Rep 2024, 14:23394,
 Figure 2 전수 검토 결과)

@@ -51,7 +51,7 @@ for _rel in ["02_Model_Definition", "03_Model_Training"]:
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
 
-from final_models import ResNet3D
+from final_resnet import ResNet3D
 from train_ablation import (
     build_loaders, build_loaders_from_samples, calibrate_classifier_scale, run_epoch,
     evaluate_final, train_loop, _macro_prf,

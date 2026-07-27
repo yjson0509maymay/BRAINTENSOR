@@ -71,9 +71,9 @@ ABLATION_VARIANTS = ["base", "variant1", "variant2", "variant3"]
 ALL_VARIANTS = ["variant3", "cnn3d", "resnet3d"]
 MODEL_TYPE = {
     "base": "ablation", "variant1": "ablation", "variant2": "ablation",
-    # [2026-07-26 갱신] models.py 파일 분리(cnn3d_figure2.py=1차 / final_models.py=최종)
-    # 작업으로 용어 정리됨 - variant3가 이제 명실상부한 최종 모델(final_models.py의
-    # CNN3D가 이 클래스의 별칭), cnn3d(Figure2)는 1차/참고 모델로 재분류.
+    # [2026-07-26 갱신, 2026-07-27 파일명 갱신] models.py 파일 분리(cnn3d_figure2.py=1차 /
+    # final_cnn.py+final_resnet.py=최종) 작업으로 용어 정리됨 - variant3가 이제 명실상부한
+    # 최종 모델(final_cnn.py의 CNN3D가 이 클래스의 별칭), cnn3d(Figure2)는 1차/참고 모델로 재분류.
     "variant3": "final_model", "cnn3d": "legacy_model", "resnet3d": "resnet",
 }
 
@@ -123,10 +123,10 @@ def compute_confusion(variant):
 
 
 def model_structure_rows(variant):
-    # [2026-07-26 갱신] models.py가 cnn3d_figure2.py(1차)/final_models.py(최종)로
-    # 분리됨에 따라 import 경로 갱신.
+    # [2026-07-26 갱신, 2026-07-27 파일명 갱신] models.py가 cnn3d_figure2.py(1차)/
+    # final_cnn.py+final_resnet.py(최종)로 분리됨에 따라 import 경로 갱신.
     from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant2, CNN3D_Variant3
-    from final_models import ResNet3D
+    from final_resnet import ResNet3D
     from cnn3d_figure2 import CNN3D_Figure2
     cls_map = {
         "base": CNN3D_Base, "variant1": CNN3D_Variant1, "variant2": CNN3D_Variant2,
@@ -441,9 +441,9 @@ def main():
         if v == "resnet3d":
             settings.append(("note", "paper_accuracy는 Table4 GB(FC-4) 결과(90.0%) 참고용 - 이 표의 test_accuracy(ResNet SoftMax 직접분류)와 파이프라인 단계가 달라 직접비교 불가"))
         if v == "cnn3d":
-            settings.append(("note", "1차 모델(Figure2 직접 재현, cnn3d_figure2.py) - 2026-07-24 학습 결과 전 샘플 PD 예측(완전 클래스 붕괴), 이후 재학습 안 함. 최종 모델은 variant3(final_models.py의 CNN3D) 참조"))
+            settings.append(("note", "1차 모델(Figure2 직접 재현, cnn3d_figure2.py) - 2026-07-24 학습 결과 전 샘플 PD 예측(완전 클래스 붕괴), 이후 재학습 안 함. 최종 모델은 variant3(final_cnn.py의 CNN3D) 참조"))
         if v == "variant3":
-            settings.append(("note", "2026-07-26: class_weighted+sampler+val_acc 체크포인트 기준 조합으로 재학습해 클래스 붕괴 해결(이전 시도는 Prodromal recall 항상 0% - 세션_기록_클래스붕괴_대응_ClassWeight_Sampler.md 참조). final_models.py의 CNN3D가 이 체크포인트의 별칭"))
+            settings.append(("note", "2026-07-26: class_weighted+sampler+val_acc 체크포인트 기준 조합으로 재학습해 클래스 붕괴 해결(이전 시도는 Prodromal recall 항상 0% - 세션_기록_클래스붕괴_대응_ClassWeight_Sampler.md 참조). final_cnn.py의 CNN3D가 이 체크포인트의 별칭"))
         for key, val_ in settings:
             if r > orig_max_row:
                 apply_ref_format(ws, r, ref_formats)

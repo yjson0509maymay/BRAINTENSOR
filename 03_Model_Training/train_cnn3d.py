@@ -4,9 +4,9 @@ train_cnn3d.py - cnn3d_figure2.py의 CNN3D_Figure2(Model-1, 1차 모델·Figure2
 그대로 재현) 학습 스크립트.
 
 [2026-07-26 파일 분리] 원래 models.py 안에 최종 모델(Variant3)과 같이 있던 1차 모델을
-cnn3d_figure2.py로 분리하고, 최종 모델은 final_models.py(CNN3D=CNN3D_Variant3 별칭 +
-ResNet3D)로 옮김 - 파일명만으로 어느 게 최종본인지 알 수 있게 하기 위함. 상세:
-02_Model_Definition/README.md.
+cnn3d_figure2.py로 분리하고, 최종 모델은 final_cnn.py(CNN3D=CNN3D_Variant3 별칭)와
+final_resnet.py(ResNet3D)로 옮김 - 파일명만으로 어느 게 최종본인지 알 수 있게 하기
+위함. 상세: 02_Model_Definition/README.md.
 
 train_resnet.py와 동일한 구조(공용 train_ablation.build_loaders/train_loop/
 evaluate_final 재사용)로 작성. CNN3D는 ablation_models.py의 Base/Variant1~3와

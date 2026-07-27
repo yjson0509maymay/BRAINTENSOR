@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(_ROOT, "02_Model_Definition"))
 sys.path.insert(0, os.path.join(_ROOT, "03_Model_Training"))
 
 from ablation_models import CNN3D_Variant3
-from final_models import ResNet3D
+from final_resnet import ResNet3D
 from train_ablation import build_loaders
 
 # [2026-07-26 갱신] 이전 체크포인트(20260721_225937)는 2026-07-24 구조 변경 전 버전이라

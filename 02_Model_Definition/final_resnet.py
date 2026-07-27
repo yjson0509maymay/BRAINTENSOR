@@ -1,47 +1,28 @@
 # -*- coding: utf-8 -*-
 """
-final_models.py - 최종 확정 모델 두 개: 3D-CNN(CNN3D = Variant3) + 3D-ResNet(ResNet3D).
+final_resnet.py - 최종 확정 3D-ResNet 모델 (Model-2, Figure 3 사양).
 
-[2026-07-26 정리] 이 프로젝트의 3D-CNN 파이프라인 단계:
-  1차 모델(Stage 1) = cnn3d_figure2.py의 CNN3D_Figure2 (Figure2 다이어그램 문자 그대로 재현)
-  최종 모델(Stage 2/확정) = ablation_models.py의 CNN3D_Variant3
-    (Table3 Study2 그리드서치 확정 구성 - Pooling=Average, Flatten=Global max,
-     FC-1/FC-2 병렬 분기 - 논문 재현 충실도가 가장 높은 버전으로 확정됨,
-     상세 비교는 02_Model_Definition/README.md 참조)
+[2026-07-27 분리] 원래 final_models.py 하나에 CNN3D 별칭과 ResNet3D가 같이 있었는데,
+"final cnn과 final resnet으로 파일을 나눠달라"는 요청에 따라 분리. 최종 CNN은
+final_cnn.py 참조.
 
-파일명 자체로 "여기 담긴 게 최종본"임을 알 수 있도록 이 파일에는 CNN3D_Variant3(별칭
-CNN3D)와 ResNet3D 딱 둘만 둠 - 실험 과정에서 쓰인 Base/Variant1/Variant2와 1차
-모델(Figure2)은 각각 ablation_models.py / cnn3d_figure2.py에 별도로 있음.
+현재 확정 체크포인트: checkpoints/resnet3d_20260722_170643_acc54.3.pt (원본,
+dropout/augment 미적용) / checkpoints/resnet3d_20260727_153304_acc45.7.pt
+(dropout=0.5 + augmentation + val_acc 체크포인트 기준, 과적합 대응 버전 -
+Variant3_ResNet_CCA_WOA_결과요약.xlsx 참조)
 
-클래스 본체를 여기 복제하지 않고 import 별칭만 두는 이유(CNN3D): 코드가 두 곳에
-있으면 한쪽만 고치고 잊어버리는 사고가 나기 쉬움(이 프로젝트에서 실제로 몇 번 겪은
-문제) - 구조의 단일 소스는 항상 ablation_models.py 유지.
-
-현재 확정 체크포인트:
-- CNN3D(Variant3): checkpoints/ablation_variant3_20260726_035445_acc50.0.pt
-  (class-weighted loss + WeightedRandomSampler + val_acc 체크포인트 기준으로 재학습해
-  클래스 붕괴 해결 - Test Acc 50.00%, Control/Prodromal/PD recall=65%/38%/43%)
-- ResNet3D: checkpoints/resnet3d_20260722_170643_acc54.3.pt
-
-[3D-ResNet, 논문에 명시된 값 - 그대로 사용]
+[논문에 명시된 값 - 그대로 사용]
 - 15 layers, Residual Block 5개(각 3 Residual Unit = 15 unit), Conv3D Block 2개(선행)
 - FC-4: 1000개 특징 (본문 p.5 "1000 features are extracted from the 14th layer")
 - Activation: ReLU, Eq.(1)
 
-[3D-ResNet, 논문에 기재되지 않아 자체 결정한 값]
+[논문에 기재되지 않아 자체 결정한 값]
 - 채널 폭/필터 수: 논문 Figure 3에 전혀 수치가 없어(전 항목 "논문에 기재되지 않음"),
   표준 ResNet 채널 더블링 관행(64->128->256->512->512)을 자체 적용함. 커널 크기는
   3D-CNN과 동일하게 (3,3,3)로 통일.
 """
-import os
-import sys
 import torch
 import torch.nn as nn
-
-_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
-if _THIS_DIR not in sys.path:
-    sys.path.insert(0, _THIS_DIR)
-from ablation_models import CNN3D_Variant3  # 파일 하단에서 CNN3D 별칭으로 재노출
 
 
 class ResidualUnit3D(nn.Module):
@@ -157,17 +138,8 @@ class ResNet3D(nn.Module):
         return logits
 
 
-# ============================================================
-# 최종 모델(CNN3D) - ablation_models.py의 CNN3D_Variant3를 그대로 재노출
-# ============================================================
-CNN3D = CNN3D_Variant3
-
-
 if __name__ == "__main__":
-    cnn = CNN3D()  # = CNN3D_Variant3
     resnet = ResNet3D()
     x = torch.randn(2, 1, 56, 56, 56)
-    logits_c, feats_c = cnn(x, return_features=True)
-    logits_r, feats_r = resnet(x, return_features=True)
-    print("CNN3D(최종=Variant3) logits:", logits_c.shape, "| fv3:", feats_c["fv3"].shape, "| gmp_dim:", cnn.gmp_dim)
-    print("ResNet3D logits:", logits_r.shape, "| fc4:", feats_r["fc4"].shape)
+    logits, feats = resnet(x, return_features=True)
+    print("ResNet3D logits:", logits.shape, "| fc4:", feats["fc4"].shape)

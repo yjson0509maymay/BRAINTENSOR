@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(_ROOT, "02_Model_Definition"))
 sys.path.insert(0, os.path.join(_ROOT, "03_Model_Training"))
 
 from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant1_Untuned, CNN3D_Variant2, CNN3D_Variant3
-from final_models import ResNet3D
+from final_resnet import ResNet3D
 from cnn3d_figure2 import CNN3D_Figure2 as CNN3D_Figure2Legacy
 from train_ablation import build_loaders
 
@@ -25,10 +25,11 @@ VARIANT_MODELS = {
 # 별도 분기로 처리.
 # [2026-07-24 추가] 1차/Figure2 모델도 동일한 이유로 별도 분기(input_size 인자
 # 없음 - ablation_models.py의 CNN3D_* 클래스들과는 다른 파일의 별개 클래스).
-# [2026-07-26 파일 분리] 원래 models.py 하나에 1차 모델과 최종 모델이 같이 있었는데,
-# cnn3d_figure2.py(1차)/final_models.py(최종=CNN3D_Variant3 별칭)로 분리됨.
+# [2026-07-26 파일 분리, 2026-07-27 파일명 갱신] 원래 models.py 하나에 1차 모델과
+# 최종 모델이 같이 있었는데, cnn3d_figure2.py(1차)/final_cnn.py+final_resnet.py
+# (최종=CNN3D_Variant3 별칭 / ResNet3D)로 분리됨.
 # ckpt["variant"]=="cnn3d"(1차/Figure2 모델 체크포인트)는 cnn3d_figure2.CNN3D_Figure2로
-# 불러와야 함 - final_models.CNN3D(=Variant3)로 불러오면 shape mismatch가 남.
+# 불러와야 함 - final_cnn.CNN3D(=Variant3)로 불러오면 shape mismatch가 남.
 
 
 def analyze_split(ckpt_path, split="test"):
