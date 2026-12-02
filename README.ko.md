@@ -110,16 +110,27 @@ Visit, Description, Acq Date, raw_dicom_dir, dicom_file_count` 열로 구성되�
 
 `04_Feature_Engineering/`에 위치하며 두 단계로 구성됩니다.
 
-- `cca_feature_fusion.py` — CCA(Canonical Correlation Analysis)로 3D-CNN의 FV-3(2000차원)와
-  3D-ResNet의 FC-4(1000차원)를 융합. `sklearn.cross_decomposition.CCA` 사용, 성분 수는
-  `min(n_samples-1, 100)`을 기본값으로 자동 산정.
+- `extract_features.py` — 학습된 Variant3/ResNet 체크포인트에서 FC-1/FC-2/FC-4 raw 출력 추출.
+- `cca_feature_fusion.py` — CCA(Canonical Correlation Analysis)로 3D-CNN과
+  3D-ResNet의 특징 벡터를 융합. `sklearn.cross_decomposition.CCA` 사용.
+- `cca_ridge_J.py` / `build_ensemble_J_cca.py` — 또 다른 CCA 구현체
+  (`IndependentPCARCCA`/`RidgeCCA`, 팀원 구현을 이식)와 이를 CNN+ResNet+CCA+WOA
+  4개 모델 앙상블로 묶어 서비스용 아티팩트를 한 번에 생성하는 스크립트.
+  `cca_feature_fusion.py`와의 관계는
+  [`04_Feature_Engineering/README.md`](04_Feature_Engineering/README.md) 참고.
 - `woa_feature_selection.py` — WOA(Whale Optimization Algorithm)로 융합된 특징에서
   이진 마스크 기반 최적 서브셋을 선택. Encircling prey, bubble-net(spiral) attack,
   exploration 세 단계를 포함하며 fitness는 `alpha*KNN오류율 + (1-alpha)*선택비율`.
+- `run_real_pipeline.py` — 위 단계들을 실제 체크포인트 데이터로 이어붙여 한 번에
+  실행, `fused_{train,val,test}.npz` 저장.
 
 ### 모델 (Model)
 
-`02_Model_Definition/models.py`에 두 백본이 정의되어 있습니다.
+최종 채택된 백본은 `02_Model_Definition/final_cnn.py`(`CNN3D`, `CNN3D_Variant3`의
+별칭)와 `final_resnet.py`(`ResNet3D`)에 정의되어 있습니다. Ablation 변형들
+(`CNN3D_Base`, `CNN3D_Variant1`, `CNN3D_Variant1_Untuned`, `CNN3D_Variant2`,
+`CNN3D_Variant3`)은 `ablation_models.py`에, 논문 Figure 2를 그대로 재현한 최초
+버전은 `cnn3d_figure2.py`에 있습니다.
 
 | 모델 | 구조 요약 | 출력 특징 |
 |---|---|---|
@@ -148,7 +159,14 @@ Model-4(with optimization)가 되며, 이 두 모델을 SVM/KNN/GB/RF로 분류�
 
 ### 추론 (Inference)
 
-`09_Service/inference.py`가 전처리 완료된 56³ 볼륨을 입력받아 추론을 수행합니다.
+`09_Service/inference.py`가 전처리 완료된 56³ 볼륨을 입력받아 추론을 수행하며,
+CNN3D 계열과 `ResNet3D` 체크포인트를 둘 다 로드할 수 있습니다(생성자 시그니처가
+달라 별도 분기 처리). `09_Service/gradcam3d.py`는 설명가능성(XAI)을 위한 3D
+Grad-CAM을 제공하며, 모델 클래스별로 대상 레이어를 자동 선택합니다 — `ResNet3D`의
+경우 마지막 Residual Block을 쓰면 CAM이 전부 0으로 나오는 문제가 검증 과정에서
+발견되어, 더 앞쪽 블록을 사용하도록 되어 있습니다(자세한 검증 내용은
+`gradcam3d.py`의 주석 참고).
+
 모델 평가 자체는 k-fold 교차검증으로 수행되며, `05_Model_Evaluation/ml_classifiers_kfold_eval.py`의
 `kfold_evaluate()`가 각 fold마다 분류기를 학습(`fit`)한 직후 곧바로 해당 fold의
 테스트 데이터에 추론(`predict`)하고 지표를 계산합니다.
@@ -164,7 +182,7 @@ Model-4(with optimization)가 되며, 이 두 모델을 SVM/KNN/GB/RF로 분류�
 시점에 이미 확정된 "설계값 비교"입니다. 논문이 값을 명시하지 않은 항목은 코드 작성 시
 프로젝트가 자체적으로 값을 정해야 했고, 그 결정과 근거를 `03_Model_Training/DEVIATIONS.md`에
 전부 기록해 두었습니다. 아래는 그중 주요 항목만 요약한 것이며, **"논문" 열은 논문
-원문에 쓰인 내용**, **"실제 구현" 열은 이 저장소의 코드(`models.py`, `dataset.py` 등)에
+원문에 쓰인 내용**, **"실제 구현" 열은 이 저장소의 코드(`final_cnn.py`, `final_resnet.py`, `dataset.py` 등)에
 실제로 작성된 값**입니다.
 
 | 구성 요소 | 항목 | 논문 (원문 내용) | 실제 구현 (코드에 작성된 값) | 차이가 발생한 이유 |
@@ -192,7 +210,7 @@ Model-4(with optimization)가 되며, 이 두 모델을 SVM/KNN/GB/RF로 분류�
 BRAINTENSOR/
 ├── 00_RawData/              원본 데이터 안내 (실제 원본은 저장소 미포함)
 ├── 01_Preprocessing/        전처리 6단계 코드·로그·메타데이터 CSV, past/(이전 버전 아카이브)
-├── 02_Model_Definition/     3D-CNN, 3D-ResNet 구조 정의 (models.py)
+├── 02_Model_Definition/     3D-CNN, 3D-ResNet 구조 정의 (final_cnn.py, final_resnet.py)
 ├── 03_Model_Training/       데이터 분할·증강, 학습 오케스트레이션, 검증 문서
 ├── 04_Feature_Engineering/  CCA 융합, WOA 특징 선택
 ├── 05_Model_Evaluation/     SVM/KNN/GB/RF 학습·추론·k-fold 평가

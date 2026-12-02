@@ -122,18 +122,32 @@ applied (and only to the train split), to avoid data leakage — see
 
 Located in `04_Feature_Engineering/`, consisting of two stages.
 
-- `cca_feature_fusion.py` — Fuses the 3D-CNN's FV-3 (2000-d) and the
-  3D-ResNet's FC-4 (1000-d) with CCA (Canonical Correlation Analysis), using
-  `sklearn.cross_decomposition.CCA`. The number of components defaults to
-  `min(n_samples-1, 100)`.
+- `extract_features.py` — Extracts raw FC-1/FC-2/FC-4 outputs from the
+  trained Variant3/ResNet checkpoints.
+- `cca_feature_fusion.py` — Fuses the 3D-CNN's and 3D-ResNet's feature
+  vectors with CCA (Canonical Correlation Analysis), using
+  `sklearn.cross_decomposition.CCA`.
+- `cca_ridge_J.py` / `build_ensemble_J_cca.py` — an alternative CCA
+  implementation (`IndependentPCARCCA`/`RidgeCCA`, ported from a
+  teammate's work) and the single-pass script that wires it into the
+  4-model ensemble (CNN + ResNet + this CCA + WOA) for the service; see
+  [`04_Feature_Engineering/README.md`](04_Feature_Engineering/README.md)
+  for how this relates to `cca_feature_fusion.py`.
 - `woa_feature_selection.py` — Selects an optimal subset from the fused
   features using a binary-mask WOA (Whale Optimization Algorithm), including
   the encircling-prey, bubble-net (spiral) attack, and exploration phases.
   Fitness is `alpha * KNN_error_rate + (1 - alpha) * selection_ratio`.
+- `run_real_pipeline.py` — chains the above into one run against real
+  checkpoint data, saving `fused_{train,val,test}.npz`.
 
 ### Model
 
-Both backbones are defined in `02_Model_Definition/models.py`.
+The final adopted backbones are defined in `02_Model_Definition/final_cnn.py`
+(`CNN3D`, an alias for `CNN3D_Variant3`) and `final_resnet.py` (`ResNet3D`).
+Ablation variants (`CNN3D_Base`, `CNN3D_Variant1`, `CNN3D_Variant1_Untuned`,
+`CNN3D_Variant2`, `CNN3D_Variant3`) are defined in `ablation_models.py`, and
+the original literal reproduction of the paper's Figure 2 architecture is in
+`cnn3d_figure2.py`.
 
 | Model | Architecture summary | Output feature |
 |---|---|---|
@@ -168,7 +182,15 @@ Located in `03_Model_Training/`.
 ### Inference
 
 `09_Service/inference.py` takes an already-preprocessed 56³ volume and runs
-inference. Model evaluation itself is done via k-fold cross-validation:
+inference, loading either a CNN3D variant or `ResNet3D` checkpoint (the two
+have different constructor signatures, handled via a dedicated branch).
+`09_Service/gradcam3d.py` provides 3D Grad-CAM for explainability (XAI),
+picking the appropriate target layer per model class; for `ResNet3D`
+specifically, the last residual block produced a degenerate (all-zero) CAM
+in testing, so an earlier block is used instead (see the comment in
+`gradcam3d.py` for the verification details).
+
+Model evaluation itself is done via k-fold cross-validation:
 `kfold_evaluate()` in `05_Model_Evaluation/ml_classifiers_kfold_eval.py` fits
 a classifier on each fold and immediately runs `predict()` on that fold's
 test data, computing metrics in the same function.
@@ -187,7 +209,7 @@ every such decision (with its rationale) is recorded in full in
 `03_Model_Training/DEVIATIONS.md`. The table below summarizes only the main
 items. The **"Paper"** column is what the paper's text actually says; the
 **"Actual Implementation"** column is what is actually written in this
-repository's code (`models.py`, `dataset.py`, etc.).
+repository's code (`final_cnn.py`, `final_resnet.py`, `dataset.py`, etc.).
 
 | Component | Item | Paper (as written) | Actual implementation (as coded) | Reason for the difference |
 |---|---|---|---|---|
@@ -217,7 +239,7 @@ spreadsheet comparison tables, paper vs. actual implementation).
 BRAINTENSOR/
 ├── 00_RawData/              Raw data notes (actual raw data not included in repo)
 ├── 01_Preprocessing/        6-stage preprocessing code/logs/metadata CSV, past/ (archived older versions)
-├── 02_Model_Definition/     3D-CNN and 3D-ResNet architecture definitions (models.py)
+├── 02_Model_Definition/     3D-CNN and 3D-ResNet architecture definitions (final_cnn.py, final_resnet.py)
 ├── 03_Model_Training/       Data splitting/augmentation, training orchestration, validation docs
 ├── 04_Feature_Engineering/  CCA fusion, WOA feature selection
 ├── 05_Model_Evaluation/     SVM/KNN/GB/RF training/inference/k-fold evaluation
