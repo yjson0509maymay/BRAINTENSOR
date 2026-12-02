@@ -20,26 +20,31 @@ VARIANT_MODELS = {
     "variant2": CNN3D_Variant2,
     "variant3": CNN3D_Variant3,
 }
-# [2026-07-23 추가] ResNet3D는 ablation 5개와 생성자 시그니처가 다름
-# (input_size 인자가 없음, 체크포인트에도 "input_size" 키가 저장되지 않음) -
-# 별도 분기로 처리.
-# [2026-07-24 추가] 1차/Figure2 모델도 동일한 이유로 별도 분기(input_size 인자
-# 없음 - ablation_models.py의 CNN3D_* 클래스들과는 다른 파일의 별개 클래스).
-# [2026-07-26 파일 분리, 2026-07-27 파일명 갱신] 원래 models.py 하나에 1차 모델과
-# 최종 모델이 같이 있었는데, cnn3d_figure2.py(1차)/final_cnn.py+final_resnet.py
-# (최종=CNN3D_Variant3 별칭 / ResNet3D)로 분리됨.
-# ckpt["variant"]=="cnn3d"(1차/Figure2 모델 체크포인트)는 cnn3d_figure2.CNN3D_Figure2로
-# 불러와야 함 - final_cnn.CNN3D(=Variant3)로 불러오면 shape mismatch가 남.
+# [2026-07-23 added] ResNet3D's constructor signature differs from the 5
+# ablation models (no input_size argument, and the checkpoint doesn't store
+# an "input_size" key either) - handled as a separate branch.
+# [2026-07-24 added] The first-pass/Figure2 model is also handled as a
+# separate branch for the same reason (no input_size argument - it's a
+# distinct class in a different file from the CNN3D_* classes in
+# ablation_models.py).
+# [2026-07-26 file split, 2026-07-27 filename update] Originally the
+# first-pass model and the final model lived together in one models.py, but
+# this was split into cnn3d_figure2.py (first-pass) /
+# final_cnn.py+final_resnet.py (final = CNN3D_Variant3 alias / ResNet3D).
+# ckpt["variant"]=="cnn3d" (a first-pass/Figure2 model checkpoint) must be
+# loaded via cnn3d_figure2.CNN3D_Figure2 - loading it with final_cnn.CNN3D
+# (=Variant3) leaves a shape mismatch.
 
 
 def analyze_split(ckpt_path, split="test"):
-    """[2026-07-24 추가] split={"train","val","test"} 중 하나를 골라 그 세트에 대한
-    accuracy/precision/recall/f1(macro+weighted)/confusion matrix/클래스별 예측개수를
-    계산. 기존 analyze()(test 전용)를 일반화한 버전 - Best Validation 시트의
-    "없음"이던 val/train 지표들을 재학습 없이 저장된 체크포인트(best-epoch 가중치)로
-    다시 추론해서 채우는 데 사용."""
+    """[2026-07-24 added] Picks one of split={"train","val","test"} and computes
+    accuracy/precision/recall/f1 (macro+weighted)/confusion matrix/per-class
+    prediction counts for that set. A generalized version of the previous
+    analyze() (test-only) - used to fill in the val/train metrics that were
+    "N/A" in the Best Validation sheet, by re-running inference with the
+    saved checkpoint (best-epoch weights) rather than retraining."""
     if split not in ("train", "val", "test"):
-        raise ValueError(f"split은 train/val/test 중 하나여야 합니다 (요청값: {split})")
+        raise ValueError(f"split must be one of train/val/test (got: {split})")
 
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     variant = ckpt["variant"]
@@ -96,7 +101,7 @@ def analyze_split(ckpt_path, split="test"):
 
 
 def analyze(ckpt_path):
-    """기존 호출부(build_report.py 등) 호환용 - test split 분석."""
+    """Kept for compatibility with existing callers (build_report.py, etc.) - analyzes the test split."""
     return analyze_split(ckpt_path, split="test")
 
 

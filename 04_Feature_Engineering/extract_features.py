@@ -11,11 +11,13 @@ from ablation_models import CNN3D_Variant3
 from final_resnet import ResNet3D
 from train_ablation import build_loaders
 
-# [2026-07-26 갱신] 이전 체크포인트(20260721_225937)는 2026-07-24 구조 변경 전 버전이라
-# 현재 CNN3D_Variant3(37,077,123 파라미터)와 shape이 안 맞아 로드 자체가 실패함.
-# class-weighted loss + WeightedRandomSampler + val_acc 체크포인트 기준(팀원 J와 동일)
-# 조합으로 재학습해 클래스 붕괴를 해결한 최신 체크포인트로 교체
-# (Test Acc=50.00%, Control/Prodromal/PD recall=65%/38%/43%, 3개 클래스 전부 recall>0%).
+# [2026-07-26 update] The previous checkpoint (20260721_225937) predates the
+# 2026-07-24 architecture change, so its shape no longer matches the current
+# CNN3D_Variant3 (37,077,123 params) and simply fails to load. Replaced with
+# the latest checkpoint, retrained with a class-weighted loss +
+# WeightedRandomSampler + val_acc-checkpoint-selection combination (same as
+# teammate J) to fix class collapse
+# (Test Acc=50.00%, Control/Prodromal/PD recall=65%/38%/43%, all 3 classes with recall>0%).
 CNN_CKPT = os.path.join(_ROOT, "03_Model_Training", "checkpoints", "ablation_variant3_20260726_035445_acc50.0.pt")
 RESNET_CKPT = os.path.join(_ROOT, "03_Model_Training", "checkpoints", "resnet3d_20260722_170643_acc54.3.pt")
 
@@ -39,23 +41,28 @@ def load_resnet():
 
 
 def algorithm1_feature_concatenation(x1, x2, w1=1.0, w2=1.0):
-    """논문 Algorithm 1(Feature Concatenation) 그대로 구현.
-    x1, x2: (N, D) numpy 배열(정규화 전). w1, w2: 스칼라 가중치(논문 미기재 - 자체결정
-    동일가중치 1.0). 출력 x3: (N, D) - x1과 같은 길이(concat 아님, 원소별 선택).
+    """Literal implementation of the paper's Algorithm 1 (Feature Concatenation).
+    x1, x2: (N, D) numpy arrays (pre-normalization). w1, w2: scalar weights (not
+    specified in the paper - decided ourselves to use equal weight 1.0). Output
+    x3: (N, D) - same length as x1 (not a concat, an elementwise selection).
 
-    [2026-07-22 자체결정 사항]
-    - Normalize: 논문이 "Normalize(x1 and x2)"라고만 하고 방법 미기재 - 샘플(행)별
-      z-score 표준화 채택(평균0, 표준편차1), 서로 다른 스케일의 두 특징을 비교
-      가능하게 만드는 가장 표준적인 선택.
-    - used_features(중복 방지): 원문 그대로 "값"을 기준으로 추적. ReLU 계열 특징은
-      0.0이 매우 흔해 두 번째 이후 0.0 후보는 전부 fallback으로 빠짐 - 논문
-      pseudo-code 자체의 한계로 판단, 그대로 구현.
-    - fallback_logic(): 논문에 정의 없음(단순히 "fallback_logic()"이라고만 표기) -
-      두 후보 다 이미 used_features에 있으면 가중치 무시하고 그냥 더 큰 값을
-      사용하는 것으로 자체결정(출력이 항상 정의되도록 하는 가장 단순한 방법).
+    [2026-07-22 decisions made by this project]
+    - Normalize: the paper only says "Normalize(x1 and x2)" without specifying
+      the method - per-sample (row-wise) z-score standardization was adopted
+      (mean 0, std 1), the most standard choice for making two differently
+      scaled features comparable.
+    - used_features (duplicate prevention): tracked by "value" exactly as in
+      the paper's text. Because 0.0 is very common among ReLU-family
+      features, every second-and-later 0.0 candidate falls through to
+      fallback - judged to be a limitation of the paper's own pseudo-code,
+      implemented as-is.
+    - fallback_logic(): not defined in the paper (it's simply written as
+      "fallback_logic()") - decided ourselves that when both candidates are
+      already in used_features, the weights are ignored and the larger value
+      is used (the simplest way to make sure the output is always defined).
     """
     n, d = x1.shape
-    # 샘플별 z-score 정규화
+    # Per-sample z-score normalization
     def znorm(a):
         mu = a.mean(axis=1, keepdims=True)
         sd = a.std(axis=1, keepdims=True) + 1e-8
@@ -76,18 +83,52 @@ def algorithm1_feature_concatenation(x1, x2, w1=1.0, w2=1.0):
                 x3[i, j] = v2
                 used.add(v2)
             else:
-                x3[i, j] = max(v1, v2)  # fallback: 자체결정
+                x3[i, j] = max(v1, v2)  # fallback: our own decision
                 used.add(x3[i, j])
     return x3
 
 
+def extract_single(cnn, resnet, volume, device=None):
+    """[2026-07-28 added] Runs the same logic as extract_all() (including
+    Algorithm1), but for a single new patient's single 56^3 volume rather than
+    a DataLoader batch. Meant to be reused by PACScan's real-time inference
+    (the CCA/WOA ensemble preparation stage) - the logic is kept in this one
+    place rather than duplicated on the PACScan side (04_Feature_Engineering
+    is kept as the single source to avoid the "same logic duplicated in two
+    places" problem this project has repeatedly run into).
+
+    volume: (56,56,56) numpy array (a preprocessed T2 volume). Returns:
+    fv3(1000,), fv4(1000,) - the same computation as extract_all()'s
+    fv3_all[i]/fv4_all[i], but a different batch size/device (e.g. batch 32
+    vs. a single sample, GPU vs. CPU) changes the order of conv/batchnorm
+    operations and introduces floating-point error (verified to be a maximum
+    absolute error of around 0.002, i.e. 0.1-0.3% relative to the average
+    feature magnitude (fv3~1.7, fv4~0.44) - since BatchNorm in eval() mode
+    uses running statistics rather than batch statistics, this level is
+    normal floating-point noise, not a logic bug; verified 2026-07-28).
+    """
+    dev = device or globals()["device"]
+    x = torch.tensor(volume, dtype=torch.float32).unsqueeze(0).unsqueeze(0).to(dev)
+    with torch.no_grad():
+        _, cnn_feats = cnn(x, return_features=True)
+        _, resnet_feats = resnet(x, return_features=True)
+    fc1 = cnn_feats["fc1"].cpu().numpy()
+    fc2 = cnn_feats["fc2"].cpu().numpy()
+    fv4 = resnet_feats["fc4"].cpu().numpy()[0]
+    fv3 = algorithm1_feature_concatenation(fc1, fc2)[0]
+    return fv3, fv4
+
+
 def extract_all(cnn, resnet, loader):
-    """[2026-07-24 정리] CNN/ResNet 둘 다 각 모델 클래스 자신의
-    forward(x, return_features=True)를 그대로 호출 - 이전엔 CNN은 별도 함수로
-    forward를 통째로 재구현하고(모델에 return_features 옵션이 없었음), ResNet은
-    이미 모델에 있는 기능을 쓰지 않고 또 별도로 재구현해서 두 갈래로 나뉘어 있었음.
-    ablation_models.CNN3D_Variant3에 return_features를 추가해서(02_Model_Definition
-    참조) 이제 두 모델 다 같은 방식(모델 자신의 forward)으로 특징을 뽑음 - 중복 제거."""
+    """[2026-07-24 cleanup] Both CNN and ResNet now call their own model
+    class's forward(x, return_features=True) directly - previously, CNN had
+    its forward pass entirely reimplemented in a separate function (the model
+    had no return_features option), while ResNet didn't use the
+    functionality already in the model and was also separately
+    reimplemented, leaving the two on different paths. Added
+    return_features to ablation_models.CNN3D_Variant3 (see
+    02_Model_Definition), so both models now extract features the same way
+    (via the model's own forward) - duplication removed."""
     fc1_list, fc2_list, fv4_list, y_list, sid_list = [], [], [], [], []
     with torch.no_grad():
         for x, y, sid in loader:
@@ -113,7 +154,7 @@ if __name__ == "__main__":
 
     csv_path = os.path.join(_ROOT, "01_Preprocessing", "data_0713_wsl_v2.csv")
     image_dir = os.path.join(_ROOT, "01_Preprocessing", "전처리_ref21order_v1")
-    # 두 체크포인트 다 seed42라 동일 split 사용 - batch_size는 특징 추출용이니 임의(32)로 통일
+    # Both checkpoints use seed42, so the same split is used - batch_size is unified to an arbitrary 32 since this is just for feature extraction
     train_loader, val_loader, test_loader = build_loaders(csv_path, image_dir, 32, 42)
 
     out_dir = os.path.dirname(os.path.abspath(__file__))

@@ -3,8 +3,8 @@ import numpy as np
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.metrics import accuracy_score, precision_recall_fscore_support, classification_report
 
-# [2026-07-24 이동] 04_Feature_Engineering/run_real_pipeline.py가 fused_*.npz를
-# 저장하는 위치로 맞춤(이전엔 이 파일 자신의 폴더를 봤음 - 폴더 재구성으로 변경).
+# [2026-07-24 moved] Points to where 04_Feature_Engineering/run_real_pipeline.py
+# saves fused_*.npz (previously looked in this file's own folder - changed due to the folder reorganization).
 _ROOT = r"D:\new tensor"
 _FUSED_DIR = os.path.join(_ROOT, "04_Feature_Engineering")
 
@@ -20,7 +20,7 @@ def run(key, label):
     Xval, yval = val[key], val["y"]
     Xte, yte = test[key], test["y"]
 
-    clf = GradientBoostingClassifier(random_state=42)  # 논문 미기재 - sklearn 기본값(DEVIATIONS.md 5번 항목과 동일 근거)
+    clf = GradientBoostingClassifier(random_state=42)  # Not specified in the paper - sklearn defaults (same rationale as DEVIATIONS.md item 5)
     clf.fit(Xtr, ytr)
 
     print(f"\n{'='*60}\n[{label}] (dim={Xtr.shape[1]})\n{'='*60}")
@@ -34,5 +34,5 @@ def run(key, label):
     return clf
 
 
-run("z_concat", "Eq(6) concat, 422차원")
-run("z_sum", "Eq(7) 합산, 211차원")
+run("z_concat", "Eq(6) concat, 422-d")
+run("z_sum", "Eq(7) summation, 211-d")

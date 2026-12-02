@@ -1,67 +1,82 @@
 # -*- coding: utf-8 -*-
 """
-train_ablation.py - Ablation Study(Table 3, Study 1) 재현용 학습 스크립트
+train_ablation.py - Training script for reproducing the Ablation Study (Table 3, Study 1)
 
-02_Model_Definition/ablation_models.py 의 CNN3D_Base(8-layer, 논문 보고 정확도 82.02%)를
-실제 303명 PPMI T2 데이터(data_final_303.csv)로 학습하고, Train/Val/Test accuracy와
-Precision/Recall/F1을 출력합니다.
+Trains CNN3D_Base from 02_Model_Definition/ablation_models.py (8-layer, paper-reported
+accuracy 82.02%) on the actual 303-subject PPMI T2 data (data_final_303.csv), and
+prints Train/Val/Test accuracy and Precision/Recall/F1.
 
-[실행 환경]
-- 이 스크립트는 로컬 GPU(RTX 4060 등) 환경에서 실행하는 것을 전제로 작성되었습니다.
-  개발 샌드박스에는 PyTorch가 설치되어 있지 않아, 여기서는 shape 계산만 검증했고
-  (ablation_models.py 참조) 실제 forward pass/학습 실행은 검증하지 못했습니다.
+[Execution environment]
+- This script is written assuming it will run on a local GPU (e.g. RTX 4060).
+  The dev sandbox does not have PyTorch installed, so only shape calculations were
+  verified here (see ablation_models.py) — the actual forward pass / training run
+  was not verified.
 
-[2026-07 갱신: 논문 Table 3(Study 2, Base model 열)에서 Base 모델 하이퍼파라미터가
-실제로 명시되어 있음을 확인함 - 이전 기록은 "미기재"로 잘못 판단했던 것]
-[2026-07-21 재정정] 위 최초 확인 당시 배치사이즈를 32로 읽었으나, 표를 다시 고해상도로
-렌더링해 재확인한 결과 실제 체크 표시는 **Base=64**였음(Variant3가 32, 서로 반대로 잘못
-읽었던 것). 아래는 정정된 값:
-- 논문 Table 3 Study 2 표에서 Base model 열의 체크 표시를 재확인한 결과:
-  Pooling=Max, Activation=ReLU, **Batch size=64**, Flatten=Flatten(Global max 아님),
-  Optimizer=Adam, **Learning rate=0.01**, Epoch=30 로 전부 명시되어 있음.
-  이 오독으로 그동안 Base 실험이 전부 batch=32로 잘못 돌아갔음 - batch=64로 정정 후
-  재실행 필요(VARIANT_DEFAULT_HP 참조).
-- 정확도 비교 목표치도 2가지로 구분됨:
-  · Study 1(구조 탐색, 하이퍼파라미터 튜닝 전) 결과: 82.02%
-  · Study 2(위 하이퍼파라미터 튜닝 후) 결과: 84.96%, Precision 87.34%, Recall 81.54%, F1 85.32%
-  이 스크립트는 Study 2의 튜닝된 하이퍼파라미터를 사용하므로, 비교 기준은 84.96%가 더 적절함
-  (82.02%는 튜닝 전 구조만 비교한 수치라 하이퍼파라미터가 다름).
+[2026-07 update: confirmed that the paper's Table 3 (Study 2, Base model column)
+does in fact specify the Base model hyperparameters — an earlier note had
+incorrectly judged this as "not specified"]
+[2026-07-21 re-correction] At the time of that first check, the batch size was read
+as 32, but re-rendering the table at higher resolution and re-checking showed the
+actual checkmark was **Base=64** (Variant3 is 32 — the two were misread as swapped).
+Corrected values below:
+- Re-checking the checkmarks in the Base model column of the paper's Table 3 Study 2:
+  Pooling=Max, Activation=ReLU, **Batch size=64**, Flatten=Flatten (not Global max),
+  Optimizer=Adam, **Learning rate=0.01**, Epoch=30 — all of these are in fact specified.
+  Because of this misreading, every Base experiment had been running with the wrong
+  batch=32 — needs correcting to batch=64 and re-running (see VARIANT_DEFAULT_HP).
+- The accuracy comparison target also splits into two:
+  · Study 1 (architecture search, before hyperparameter tuning): 82.02%
+  · Study 2 (after the hyperparameter tuning above): 84.96%, Precision 87.34%, Recall 81.54%, F1 85.32%
+  This script uses Study 2's tuned hyperparameters, so 84.96% is the more appropriate
+  comparison target (82.02% only compares the pre-tuning architecture, with different
+  hyperparameters).
 
-[논문에 여전히 기재되지 않아 프로젝트에서 자체 결정한 값]
-- 데이터 분할은 dataset.py의 get_holdout_split()을 그대로 재사용합니다
-  (70/15/15, subject 단위 stratified, seed=42 고정 - 프로젝트 전체 일관성 유지).
-- Weight decay(L2): Table 3 Study 2에는 항목 자체가 없어 여전히 미기재. Table 5(Variant3
-  학습 설정)의 값(0.0001)을 그대로 가져와 사용 - 근거는 약하지만 프로젝트 일관성 유지 목적.
+[Values still unspecified by the paper, decided independently by this project]
+- Data splitting reuses get_holdout_split() from dataset.py as-is
+  (70/15/15, subject-level stratified, seed=42 fixed — for project-wide consistency).
+- Weight decay (L2): Table 3 Study 2 has no such entry at all, still unspecified. Reused
+  the value from Table 5 (Variant3 training settings) (0.0001) — weak justification, but
+  kept for project-wide consistency.
 
-[2026-07 추가: base variant 첫 실행에서 로짓/로스 폭주(epoch1 loss 수천대) +
-극심한 과적합(train_acc 100%, test_acc 34.78% vs 논문 Study2 목표 84.96%) 확인 후 대응]
-- Gradient clipping(max_norm=1.0): 논문에 전혀 언급 없음(있는지/없는지조차 미기재).
-  CNN3D_Base는 flatten(1,404,928) -> Linear(3) 단일 거대 classifier가 파라미터의
-  98.7%를 차지해, lr=0.01(논문 Study2 명시값) 하에서 Adam 업데이트만으로도 로짓이
-  쉽게 폭주함(관측: epoch1 val_loss=8172). lr/batch/epoch 등 논문 명시 하이퍼파라미터는
-  그대로 두고, 학습 안정화를 위한 구현 디테일만 추가 - weight_decay와 동일한 성격의
-  "논문 미기재 자체 결정" 항목.
-- Best-validation-checkpoint 선택: 논문 Table 5에 원문 그대로 "Selected the optimal
-  hyperparameters based on best validation performance"라고 명시되어 있음에도, 기존
-  구현은 마지막 epoch(30) 가중치를 그대로 test에 사용했음 - 이는 오히려 논문 절차와
-  어긋남. Val accuracy가 가장 높았던 epoch의 가중치를 저장해두었다가 그 체크포인트로
-  test를 평가하도록 수정 - "논문 재현"의 정확도를 높이는 방향이며 하이퍼파라미터
-  변경이 아님.
+[2026-07 addition: after observing logit/loss blowup (epoch-1 loss in the thousands) +
+severe overfitting (train_acc 100%, test_acc 34.78% vs. the paper's Study 2 target of
+84.96%) on the first base-variant run, the following was added]
+- Gradient clipping (max_norm=1.0): not mentioned anywhere in the paper (not even
+  whether it exists or not). In CNN3D_Base, the single giant classifier
+  flatten(1,404,928) -> Linear(3) accounts for 98.7% of all parameters, so at
+  lr=0.01 (the paper's stated Study 2 value), logits blow up easily from Adam
+  updates alone (observed: epoch-1 val_loss=8172). The paper-specified
+  hyperparameters (lr/batch/epoch, etc.) are left untouched; only an
+  implementation detail for training stability was added — the same kind of
+  "paper-unspecified, decided independently" item as weight_decay.
+- Best-validation-checkpoint selection: even though the paper's Table 5 literally
+  states "Selected the optimal hyperparameters based on best validation
+  performance," the previous implementation used the last epoch's (30) weights
+  as-is for testing — which actually contradicts the paper's stated procedure.
+  Changed so the epoch with the highest val accuracy has its weights saved and
+  that checkpoint is used to evaluate test — this improves how faithfully the
+  paper is reproduced and is not a hyperparameter change.
 
-[2026-07-19 추가: gradient clipping/체크포인트 선택 적용 후에도 시드만 바꾸면 Control/
-Prodromal 등 서로 다른 클래스가 번갈아 recall 0으로 붕괴하는 불안정성이 계속 관측됨
-(예: seed=42 Control 붕괴 acc 56.52%, seed=43 Prodromal 붕괴 acc 50.00%) - 근본 원인
-추가 조치]
-- Classifier 출력 스케일 보정(calibrate_classifier_scale): He(Kaiming) 초기화는 입력이
-  서로 독립(i.i.d.)이라는 가정 하에 분산을 계산하는데, CNN3D_Base의 classifier는
-  conv+pool을 거친 공간적으로 상관관계가 큰 1,404,928차원 벡터를 그대로 입력받아 이
-  가정이 깨짐 - 그 결과 초기 로짓 분산이 이론값보다 훨씬 커서 epoch1 loss가 수천대로
-  폭주하고(이전 항목에서 관측), 이게 학습 궤적을 시드에 매우 민감하게 만드는 원인 중
-  하나로 추정됨. 학습 시작 직후 실제 train 배치 하나로 classifier 출력의 표준편차를
-  측정해서 목표값(1.0)에 맞게 classifier.weight/bias를 사후 스케일링 - 모델 구조
-  (Flatten->Linear->SoftMax, 논문 명시)나 lr/batch/epoch 등 하이퍼파라미터는 전혀
-  바꾸지 않고, 이미 자체 결정 사항이었던 초기화 스킴(He 초기화)만 보정하는 구현
-  디테일. --no_calibrate_init으로 끌 수 있음(기본 활성).
+[2026-07-19 addition: even after applying gradient clipping / checkpoint selection,
+instability kept being observed where changing only the seed caused different classes
+(Control, Prodromal, etc.) to alternately collapse to recall 0
+(e.g. seed=42 Control collapses to acc 56.52%, seed=43 Prodromal collapses to acc
+50.00%) — further measures addressing the root cause]
+- Classifier output scale calibration (calibrate_classifier_scale): He (Kaiming)
+  initialization computes variance under the assumption that inputs are
+  independent (i.i.d.), but CNN3D_Base's classifier takes as input a
+  1,404,928-dimensional vector (after conv+pool) that is spatially highly
+  correlated, breaking this assumption — as a result, the initial logit variance
+  is much larger than the theoretical value, causing epoch-1 loss to blow up into
+  the thousands (observed in the item above), and this is presumed to be one of
+  the reasons training trajectories are so sensitive to the seed. Right after
+  training starts, the output standard deviation of the classifier is measured
+  from a single actual train batch and classifier.weight/bias are rescaled
+  post-hoc to match the target value (1.0) — an implementation detail that
+  calibrates only the (already independently-decided) initialization scheme (He
+  init), without changing the model architecture (Flatten->Linear->SoftMax, as
+  specified by the paper) or hyperparameters like lr/batch/epoch at all. Can be
+  turned off with --no_calibrate_init (on by default).
 """
 import argparse
 import os
@@ -74,14 +89,14 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, WeightedRandomSampler
 
-# [2026-07-21 추가] stdout이 파일로 리다이렉트(백그라운드 실행 등)되면 기본적으로 완전
-# 버퍼링되어, epoch 하나에 3~4분씩 걸리는 이 스크립트 특성상 진행상황이 실시간으로 전혀
-# 안 보이던 문제 - 01_Preprocessing/preparing_ref21order_v1.py와 동일한 방식으로
-# 라인 버퍼링으로 전환.
+# [2026-07-21 addition] When stdout is redirected to a file (e.g. background runs), it
+# is fully buffered by default, so with each epoch taking 3-4 minutes on this script,
+# progress was never visible in real time — switched to line buffering the same way
+# 01_Preprocessing/preparing_ref21order_v1.py does.
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(line_buffering=True)
 
-# 형제 폴더(02_Model_Definition)에서 ablation_models.py를 임포트하기 위한 경로 설정
+# Path setup to import ablation_models.py from the sibling folder (02_Model_Definition)
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_THIS_DIR)  # D:\Brain_Tensor
 for _rel in ["02_Model_Definition", "03_Model_Training"]:
@@ -100,26 +115,29 @@ except ImportError:
 
 
 VARIANT_MODELS = {
-    "base": CNN3D_Base,           # 8-layer, 논문 보고 82.02%
-    "variant1": CNN3D_Variant1,   # 9-layer(conv 3개), Study2(튜닝후) 논문 보고 88.25%
-    # [2026-07-21 추가] Study1(튜닝 전) 재현용 - 사용자 결정: "튜닝 전/후"를 구분해서
-    # 보자는 요청에 따라, 구조(conv 3개)는 Variant1과 같지만 하이퍼파라미터는 그리드서치
-    # 결과(Average/Global max/64/0.001) 대신 전 variant 공통 기본값(Max/Flatten/64/0.01)
-    # 사용. Study1 목표치는 85.75%.
+    "base": CNN3D_Base,           # 8-layer, paper-reported 82.02%
+    "variant1": CNN3D_Variant1,   # 9-layer (3 conv), Study 2 (post-tuning) paper-reported 88.25%
+    # [2026-07-21 addition] For reproducing Study 1 (pre-tuning) — per a user decision to
+    # distinguish "before/after tuning", the architecture (3 conv layers) is the same as
+    # Variant1, but uses the common default hyperparameters shared across all variants
+    # (Max/Flatten/64/0.01) instead of the grid-search result (Average/Global max/64/0.001).
+    # Study 1 target is 85.75%.
     "variant1_untuned": CNN3D_Variant1_Untuned,
-    "variant2": CNN3D_Variant2,   # 17-layer(conv 2+3개, pooling 2회), 논문 보고 88.76%
-    "variant3": CNN3D_Variant3,   # 24-layer(conv 2+3+2개, pooling 3회), 논문 보고 89.43%
+    "variant2": CNN3D_Variant2,   # 17-layer (2+3 conv, 2 pooling stages), paper-reported 88.76%
+    "variant3": CNN3D_Variant3,   # 24-layer (2+3+2 conv, 3 pooling stages), paper-reported 89.43%
 }
 
-# [2026-07-21 정정] Table 3 Study 2 표를 고해상도로 렌더링해 다시 육안 확인한 결과,
-# 이전에 "Base 열 확인 결과 배치=32"라고 기록해뒀던 게 잘못 읽은 것이었음이 드러남.
-# 실제 체크 표시는 Base=64, Variant1=64, Variant2=64, Variant3=32(그동안 알던 것과
-# Base/Variant3가 서로 반대). Pooling/Flatten/LR은 기존 기록이 맞았음:
-# Base(Max/64/Flatten/0.01), Variant1(Average/64/Global max/0.001),
-# Variant2(Max/64/Flatten/0.01), Variant3(Average/32/Global max/0.001, 2026-07-21 구현 완료).
-# 이 오류로 이번 세션(및 이전 세션) 내내 Base 실험이 batch=32로 잘못 돌아갔음 -
-# batch=64로 정정 후 재실행 필요. Variant2는 "Base와 동일값"으로 잠정 가정했던 게
-# 결과적으로 Pooling/Flatten/LR은 맞았지만 batch만 32로 잘못 가정돼 있었음.
+# [2026-07-21 correction] Re-rendering Table 3 Study 2 at higher resolution and
+# re-checking by eye revealed that the earlier note "Base column check: batch=32" was a
+# misreading. The actual checkmarks are Base=64, Variant1=64, Variant2=64, Variant3=32
+# (Base and Variant3 are swapped from what was previously believed). Pooling/Flatten/LR
+# were correct as previously recorded: Base(Max/64/Flatten/0.01),
+# Variant1(Average/64/Global max/0.001), Variant2(Max/64/Flatten/0.01),
+# Variant3(Average/32/Global max/0.001, implemented 2026-07-21). Because of this error,
+# the Base experiment had been running with the wrong batch=32 throughout this session
+# (and the previous one) — needs correcting to batch=64 and re-running. Variant2 had been
+# tentatively assumed to be "same as Base", which turned out correct for Pooling/Flatten/LR
+# but wrongly assumed batch=32.
 VARIANT_DEFAULT_HP = {
     "base": {"batch_size": 64, "lr": 0.01},
     "variant1": {"batch_size": 64, "lr": 0.001},
@@ -131,18 +149,21 @@ VARIANT_DEFAULT_HP = {
 
 def build_loaders_from_samples(train_samples, val_samples, test_samples, image_dir, batch_size,
                                 use_weighted_sampler=False, use_augmentation=False):
-    """샘플 리스트(dict)를 직접 받아 DataLoader 3개를 만듦. build_loaders()의
-    csv holdout 분할 부분과 k-fold 분할(run_kfold) 양쪽에서 공통으로 재사용.
+    """Takes a list of sample dicts directly and builds 3 DataLoaders. Shared and reused
+    by both the csv holdout split in build_loaders() and the k-fold split (run_kfold).
 
-    [2026-07-25 추가] use_weighted_sampler=True면 train_loader만 WeightedRandomSampler로
-    바꿔 소수 클래스(Prodromal)가 더 자주 뽑히도록 함 - class_weighted(손실 가중)와 병행
-    적용 목적(둘 다 역빈도 기반이지만 하나는 loss 가중, 하나는 샘플링 빈도 자체를 조정).
-    val/test는 실제 분포 그대로 평가해야 하므로 대상에서 제외.
+    [2026-07-25 addition] If use_weighted_sampler=True, only train_loader is switched to
+    a WeightedRandomSampler so the minority class (Prodromal) is drawn more often — meant
+    to be applied alongside class_weighted (loss weighting) (both are inverse-frequency
+    based, but one weights the loss while the other adjusts the sampling frequency
+    itself). val/test are excluded since they must be evaluated on the real distribution
+    as-is.
 
-    [2026-07-26 추가] use_augmentation=True면 train_ds에 dataset.augment_volume_3d()를
-    on-the-fly transform으로 적용(회전/뒤집기/스케일/노이즈, dataset.py 참조) - 이미
-    구현돼 있었지만 어떤 학습 스크립트도 실제로 안 쓰고 있었음. ResNet3D 과적합
-    대응(Dropout과 병행) 목적으로 처음 실사용. val/test는 항상 원본 그대로 평가."""
+    [2026-07-26 addition] If use_augmentation=True, dataset.augment_volume_3d() is applied
+    to train_ds as an on-the-fly transform (rotation/flip/scale/noise, see dataset.py) —
+    this was already implemented but no training script was actually using it. First
+    real use is for addressing ResNet3D overfitting (alongside Dropout). val/test are
+    always evaluated on the original, unaugmented data."""
     exists = lambda s: os.path.exists(os.path.join(image_dir, f"{s['sample_id']}.nii.gz"))
     train_samples = [s for s in train_samples if exists(s)]
     val_samples = [s for s in val_samples if exists(s)]
@@ -150,7 +171,7 @@ def build_loaders_from_samples(train_samples, val_samples, test_samples, image_d
 
     train_transform = (lambda x: augment_volume_3d(x, np.random.default_rng())) if use_augmentation else None
     if use_augmentation:
-        print("[Augmentation] train에만 augment_volume_3d 적용(회전/뒤집기/스케일/노이즈)")
+        print("[Augmentation] Applying augment_volume_3d to train only (rotation/flip/scale/noise)")
     train_ds = PPMIT2Dataset(train_samples, image_dir, transform=train_transform)
     val_ds = PPMIT2Dataset(val_samples, image_dir, transform=None)
     test_ds = PPMIT2Dataset(test_samples, image_dir, transform=None)
@@ -161,14 +182,14 @@ def build_loaders_from_samples(train_samples, val_samples, test_samples, image_d
         class_counts = [train_labels.count(c) for c in range(n_classes)]
         sample_weights = [1.0 / class_counts[label] for label in train_labels]
         sampler = WeightedRandomSampler(sample_weights, num_samples=len(sample_weights), replacement=True)
-        print(f"[WeightedRandomSampler] train 분포={class_counts} -> 샘플링 확률을 역빈도로 재조정(복원추출)")
+        print(f"[WeightedRandomSampler] train distribution={class_counts} -> resampling probability re-weighted by inverse frequency (with replacement)")
         train_loader = DataLoader(train_ds, batch_size=batch_size, sampler=sampler, num_workers=0)
     else:
         train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True, num_workers=0)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0)
     test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False, num_workers=0)
 
-    print(f"[데이터] Train={len(train_samples)}, Val={len(val_samples)}, Test={len(test_samples)}")
+    print(f"[Data] Train={len(train_samples)}, Val={len(val_samples)}, Test={len(test_samples)}")
     return train_loader, val_loader, test_loader
 
 
@@ -181,10 +202,12 @@ def build_loaders(csv_path, image_dir, batch_size, seed, use_weighted_sampler=Fa
 
 @torch.no_grad()
 def calibrate_classifier_scale(model, sample_x, device, target_std=1.0):
-    """분류기(classifier) 레이어 출력 스케일 보정 - 스크립트 상단 docstring(2026-07-19
-    항목) 참조. He 초기화는 입력이 서로 독립이라고 가정하지만 classifier 입력(flatten된
-    conv 특징)은 공간적으로 상관되어 있어 실제 로짓 분산이 이론값보다 커짐. 실제 train
-    배치 하나로 출력 표준편차를 재서 목표값에 맞게 classifier.weight/bias를 스케일링."""
+    """Calibrates the output scale of the classifier layer — see the 2026-07-19 item in
+    the module docstring above. He initialization assumes the inputs are independent,
+    but the classifier's input (flattened conv features) is spatially correlated, so the
+    actual logit variance ends up larger than the theoretical value. Measures the output
+    standard deviation from a single real train batch and scales classifier.weight/bias
+    to match the target value."""
     if not hasattr(model, "classifier"):
         return None, None
     model.eval()
@@ -200,13 +223,15 @@ def calibrate_classifier_scale(model, sample_x, device, target_std=1.0):
 
 
 def run_epoch(model, loader, device, criterion, optimizer=None, grad_clip_norm=None, progress_every=50):
-    """optimizer가 주어지면 학습 모드, 없으면 평가 모드로 동작.
+    """Runs in training mode if optimizer is given, evaluation mode otherwise.
 
-    [2026-07-21 추가] epoch 하나가 batch=64 기준 3~4분씩 걸려 그 사이 콘솔이 오래 조용한
-    문제 - train 단계에서 progress_every(기본 50)명 처리할 때마다 중간 진행상황을 찍음
-    (val 단계는 샘플 수가 적고 금방 끝나 생략). 콘솔 출력일 뿐이며 training_log.txt/csv나
-    결과 JSON에는 저장되지 않음(그쪽은 epoch 단위 요약만 기록 - history는 JSON에 남지만
-    이 중간 진행상황 라인 자체는 어디에도 파일로 안 남음).
+    [2026-07-21 addition] With batch=64, one epoch takes 3-4 minutes, during which the
+    console stayed silent for a long time — now prints intermediate progress every
+    progress_every (default 50) subjects processed during the train phase (skipped for
+    val since it has few samples and finishes quickly). This is console output only and
+    is not saved to training_log.txt/csv or the result JSON (those only record per-epoch
+    summaries — history is kept in the JSON, but this intermediate progress line itself
+    is never saved to any file).
     """
     is_train = optimizer is not None
     model.train() if is_train else model.eval()
@@ -238,8 +263,8 @@ def run_epoch(model, loader, device, criterion, optimizer=None, grad_clip_norm=N
 
             if is_train and total >= next_progress_mark:
                 running_acc = correct / total
-                print(f"    [진행] {total}명 처리 (batch_loss={loss.item():.4f}, "
-                      f"누적train_acc={running_acc:.4f})")
+                print(f"    [progress] {total} subjects processed (batch_loss={loss.item():.4f}, "
+                      f"cumulative_train_acc={running_acc:.4f})")
                 next_progress_mark += progress_every
 
     avg_loss = total_loss / max(total, 1)
@@ -249,7 +274,7 @@ def run_epoch(model, loader, device, criterion, optimizer=None, grad_clip_norm=N
 
 def evaluate_final(model, loader, device, criterion, split_name):
     loss, acc, preds, labels = run_epoch(model, loader, device, criterion, optimizer=None)
-    print(f"\n=== {split_name} 최종 평가 ===")
+    print(f"\n=== {split_name} final evaluation ===")
     print(f"  Loss={loss:.4f}  Accuracy={acc:.4f} ({acc*100:.2f}%)")
 
     result = {"loss": loss, "accuracy": acc}
@@ -264,11 +289,12 @@ def evaluate_final(model, loader, device, criterion, split_name):
 
 
 def _macro_prf(labels, preds):
-    """[2026-07-23 추가] epoch마다 precision/recall/f1(macro)도 기록해달라는 요청 -
-    지금까지는 val_acc/val_loss만 history에 남겨서, 친구 쪽 training_history_ResNet.csv
-    (train_f1_macro/val_precision_macro/val_recall_macro/val_f1_macro 컬럼 있음)와
-    epoch 단위로 비교할 수가 없었음. run_epoch()이 이미 preds/labels를 반환하므로
-    추가 forward pass 없이 그대로 계산 가능."""
+    """[2026-07-23 addition] A request to also record precision/recall/f1 (macro) per
+    epoch — until now only val_acc/val_loss were kept in history, making it impossible
+    to compare epoch-by-epoch against the teammate's training_history_ResNet.csv (which
+    has train_f1_macro/val_precision_macro/val_recall_macro/val_f1_macro columns).
+    Since run_epoch() already returns preds/labels, this can be computed directly with
+    no extra forward pass."""
     if not _HAS_SKLEARN or len(set(labels)) < 2:
         return float("nan"), float("nan"), float("nan")
     p, r, f1, _ = precision_recall_fscore_support(labels, preds, average="macro", zero_division=0)
@@ -276,9 +302,10 @@ def _macro_prf(labels, preds):
 
 
 def _weighted_prf(labels, preds):
-    """[2026-07-24 추가] "없음"으로 비어있던 Epoch Metrics/Best Validation의 Weighted
-    지표 칸을 채우기 위해 macro와 동일한 방식으로 weighted(support 비례 가중) 버전도
-    계산. 친구 쪽 리포트(cnn_training_report (1).xlsx)에 이미 있는 컬럼과 형식을 맞춤."""
+    """[2026-07-24 addition] To fill in the Weighted metric cells of Epoch Metrics/Best
+    Validation that were previously empty ("None"), also computes the weighted
+    (support-proportional) version the same way as macro. Matches the column and format
+    already present in the teammate's report (cnn_training_report (1).xlsx)."""
     if not _HAS_SKLEARN or len(set(labels)) < 2:
         return float("nan"), float("nan"), float("nan")
     p, r, f1, _ = precision_recall_fscore_support(labels, preds, average="weighted", zero_division=0)
@@ -286,9 +313,10 @@ def _weighted_prf(labels, preds):
 
 
 def _pred_counts(preds, n_classes=3):
-    """[2026-07-24 추가] 친구 리포트의 "Validation Prediction Counts"(클래스별 예측
-    개수)에 대응 - 클래스 붕괴 여부를 한눈에 보여줌(예: 전부 한 클래스로만 쏠렸는지).
-    class_names(["Control","Prodromal","PD"]) 순서에 맞춰 인덱스 리스트로 반환."""
+    """[2026-07-24 addition] Corresponds to the teammate's report's "Validation
+    Prediction Counts" (per-class prediction counts) — shows class collapse at a glance
+    (e.g. whether everything collapsed into a single class). Returns an index list
+    ordered to match class_names (["Control","Prodromal","PD"])."""
     counts = [0] * n_classes
     for p in preds:
         counts[p] += 1
@@ -296,16 +324,19 @@ def _pred_counts(preds, n_classes=3):
 
 
 def compute_class_weights(train_loader, n_classes, device):
-    """[2026-07-25 추가] 클래스 불균형(Control=110/Prodromal=58/PD=135) 완화용 역빈도
-    가중치(inverse frequency, weight_c = total / (n_classes * count_c)).
+    """[2026-07-25 addition] Inverse-frequency weights to mitigate class imbalance
+    (Control=110/Prodromal=58/PD=135) (inverse frequency, weight_c = total / (n_classes
+    * count_c)).
 
-    [2026-07-25 수정] 처음엔 train_loader를 배치 단위로 순회하며 라벨을 셌는데,
-    --sampler_weighted(WeightedRandomSampler)와 함께 쓰면 loader를 순회하는 순간 이미
-    "재조정된" 분포가 나와서(실측: 원본 [77,41,94] -> 순회 결과 [70,77,65]) 가중치가
-    거의 1.0으로 무의미해지는 버그를 실행 중 발견함(첫 재학습 시도, epoch1 진입 전
-    중단하고 수정). loader.dataset.samples(=PPMIT2Dataset이 들고 있는 원본 샘플
-    리스트)에서 직접 세도록 변경 - sampler 적용 여부와 무관하게 항상 실제 원본 분포를
-    반영함."""
+    [2026-07-25 fix] Originally counted labels by iterating train_loader batch-by-batch,
+    but when used together with --sampler_weighted (WeightedRandomSampler), iterating the
+    loader already yields the "resampled" distribution (observed: original [77,41,94] ->
+    iterated result [70,77,65]), which was found mid-run to be a bug that made the
+    weights nearly 1.0 and meaningless (caught during the first retraining attempt,
+    stopped and fixed before entering epoch 1). Changed to count directly from
+    loader.dataset.samples (the original sample list held by PPMIT2Dataset) — this
+    always reflects the true original distribution regardless of whether a sampler is
+    applied."""
     counts = [0] * n_classes
     for s in train_loader.dataset.samples:
         counts[int(s["label"])] += 1
@@ -317,23 +348,27 @@ def compute_class_weights(train_loader, n_classes, device):
 def train_loop(model, train_loader, val_loader, device, lr, weight_decay, epochs,
                grad_clip_norm, patience, min_epochs, calibrate_init, log_prefix="", class_weights=None,
                checkpoint_metric="val_loss"):
-    """[2026-07-23 추가] main()의 학습 루프(epoch 순회 + best-validation-loss 체크포인트
-    선택 + 조기종료)를 함수로 뽑아냄 - 기존 단일 holdout 실행과 신규 run_kfold() 양쪽에서
-    동일 로직을 재사용하기 위함(k-fold라고 학습 방식 자체가 달라지면 안 되므로 완전히
-    같은 코드 경로를 사용). 반환값은 main()이 그대로 써온 변수들과 1:1 대응.
+    """[2026-07-23 addition] Pulled main()'s training loop (epoch iteration +
+    best-validation-loss checkpoint selection + early stopping) out into its own
+    function — so the same logic can be reused by both the existing single-holdout run
+    and the new run_kfold() (k-fold must not change the training method itself, so both
+    use exactly the same code path). The return value maps 1:1 to the variables main()
+    has been using as-is.
 
-    [2026-07-25 추가] checkpoint_metric="val_loss"(기본, 기존 동작 유지) 또는 "val_acc".
-    논문 Table 5는 "best validation performance" 기준이라고만 되어 있고 accuracy/loss
-    어느 쪽인지 명시가 없음(원문 직접 확인 완료, 표에 Validation Accuracy 열 자체가 없음) -
-    이 프로젝트는 val_loss(연속값이라 45개뿐인 val set에서도 민감하게 반응, 2026-07-20
-    변경 사유 참조)를, 팀원 J는 val_accuracy(동점시 val_loss로 tie-break)를 씀 - 둘 다
-    이 모호한 문구에 대한 서로 다른 해석. "val_acc"를 주면 팀원과 동일한 기준(최고
-    val_acc, 동점시 최저 val_loss)으로 비교 실험 가능."""
+    [2026-07-25 addition] checkpoint_metric="val_loss" (default, keeps existing behavior)
+    or "val_acc". The paper's Table 5 only says "best validation performance" and does
+    not specify whether that means accuracy or loss (confirmed directly in the paper
+    text — the table doesn't even have a Validation Accuracy column) — this project uses
+    val_loss (a continuous value, so it reacts sensitively even with only 45 val samples;
+    see the 2026-07-20 change rationale), while teammate J uses val_accuracy (tie-broken
+    by val_loss) — both are different interpretations of this ambiguous wording. Passing
+    "val_acc" allows comparison experiments using the same criterion as the teammate
+    (highest val_acc, tie-broken by lowest val_loss)."""
     if calibrate_init:
         sample_x, _, _ = next(iter(train_loader))
         before_std, target_std = calibrate_classifier_scale(model, sample_x, device)
         if before_std is not None:
-            print(f"{log_prefix}[초기화 보정] classifier 출력 표준편차: {before_std:.2f} -> {target_std:.2f}로 스케일 조정")
+            print(f"{log_prefix}[init calibration] classifier output std: {before_std:.2f} -> scaled to {target_std:.2f}")
 
     criterion = nn.CrossEntropyLoss(weight=class_weights)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -372,10 +407,10 @@ def train_loop(model, train_loader, val_loader, device, lr, weight_decay, epochs
         print(f"{log_prefix}[{now_str}] [Epoch {epoch+1}/{epochs}] "
               f"train_loss={train_loss:.4f} train_acc={train_acc:.4f} ({train_acc*100:.2f}%) train_f1={train_f1:.4f}  "
               f"val_loss={val_loss:.4f} val_acc={val_acc:.4f} ({val_acc*100:.2f}%) val_f1={val_f1:.4f}  "
-              f"소요시간={epoch_elapsed:.1f}s (누적 {total_elapsed_so_far:.1f}s)")
+              f"elapsed={epoch_elapsed:.1f}s (cumulative {total_elapsed_so_far:.1f}s)")
 
         if checkpoint_metric == "val_acc":
-            # 팀원 J와 동일 기준: val_acc가 더 높으면 갱신, 같으면 val_loss가 더 낮을 때만 갱신(tie-break)
+            # Same criterion as teammate J: update if val_acc is higher; if tied, only update when val_loss is lower (tie-break)
             is_better = (val_acc > best_val_acc) or (val_acc == best_val_acc and val_loss < best_val_loss)
         else:
             is_better = val_loss < best_val_loss
@@ -390,8 +425,8 @@ def train_loop(model, train_loader, val_loader, device, lr, weight_decay, epochs
             no_improve_count += 1
             if epoch + 1 >= min_epochs and no_improve_count >= patience:
                 metric_desc = f"val_acc={best_val_acc:.4f}" if checkpoint_metric == "val_acc" else f"val_loss={best_val_loss:.4f}"
-                print(f"{log_prefix}[조기 종료] {checkpoint_metric}가 {patience}epoch 연속 개선되지 않아 "
-                      f"{epoch+1}epoch에서 학습 중단 - best epoch {best_epoch} 가중치 사용 (best {metric_desc})")
+                print(f"{log_prefix}[early stop] {checkpoint_metric} did not improve for {patience} consecutive epochs, "
+                      f"stopping training at epoch {epoch+1} - using best epoch {best_epoch} weights (best {metric_desc})")
                 break
 
     elapsed = time.time() - t0
@@ -405,12 +440,14 @@ def train_loop(model, train_loader, val_loader, device, lr, weight_decay, epochs
 
 
 def run_kfold(args):
-    """[2026-07-23 추가] 논문 Table5("k-fold CV=5")를 CNN/ResNet 학습 자체에 반영.
-    fold마다 train_loop()로 독립 학습(같은 하이퍼파라미터, 같은 seed 기반 재현성) 후,
-    fold별 결과 + 평균/표준편차를 하나의 집계 JSON으로 저장함. 기존 단일 holdout 결과
-    JSON과 형식을 최대한 맞춰(summary/history 구조 유지) 리포트 빌더가 그대로 읽을 수
-    있게 함. get_kfold_splits_with_val()의 val 분리 방식(nested holdout)은 dataset.py
-    docstring 참조 - 논문 미기재, 자체 결정."""
+    """[2026-07-23 addition] Reflects the paper's Table 5 ("k-fold CV=5") in the actual
+    CNN/ResNet training. Trains independently with train_loop() per fold (same
+    hyperparameters, reproducible via the same seed-based scheme), then saves per-fold
+    results + mean/std into a single aggregate JSON. Kept the format as close as possible
+    to the existing single-holdout result JSON (preserving the summary/history structure)
+    so the report builder can read it as-is. See dataset.py's docstring for how
+    get_kfold_splits_with_val() splits off val (nested holdout) — unspecified by the
+    paper, decided independently."""
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}")
     if device.type == "cuda":
@@ -426,7 +463,7 @@ def run_kfold(args):
     ):
         fold_no = fold_idx + 1
         print(f"\n{'='*20} [Fold {fold_no}/{args.kfold}] variant={args.variant} {'='*20}")
-        torch.manual_seed(args.seed + fold_idx)  # fold마다 다른 초기화(재현성은 seed+fold로 유지)
+        torch.manual_seed(args.seed + fold_idx)  # different init per fold (reproducibility kept via seed+fold)
 
         train_loader, val_loader, test_loader = build_loaders_from_samples(
             train_samples, val_samples, test_samples, args.image_dir, args.batch_size,
@@ -439,7 +476,7 @@ def run_kfold(args):
         fold_class_weights = None
         if getattr(args, "class_weighted", False):
             fold_class_weights, fold_counts = compute_class_weights(train_loader, n_classes=3, device=device)
-            print(f"  [Fold {fold_no}] 클래스 가중치(역빈도, 분포={fold_counts}): "
+            print(f"  [Fold {fold_no}] class weights (inverse frequency, distribution={fold_counts}): "
                   f"Control={fold_class_weights[0]:.4f} Prodromal={fold_class_weights[1]:.4f} PD={fold_class_weights[2]:.4f}")
 
         loop_result = train_loop(
@@ -475,12 +512,12 @@ def run_kfold(args):
                 for row in loop_result["history"]
             ],
         })
-        print(f"  [Fold {fold_no} 결과] Acc={fold_summary['test_accuracy']*100:.2f}% "
+        print(f"  [Fold {fold_no} result] Acc={fold_summary['test_accuracy']*100:.2f}% "
               f"Precision={fold_summary['test_precision_macro']*100:.2f}% "
               f"Recall={fold_summary['test_recall_macro']*100:.2f}% "
               f"F1={fold_summary['test_f1_macro']*100:.2f}%  best_epoch={fold_summary['best_epoch']}")
 
-        # fold별 체크포인트도 저장 (특징추출 등에 필요할 수 있어 단일 holdout과 동일하게 유지)
+        # Also save a per-fold checkpoint (may be needed for feature extraction etc., kept consistent with single holdout)
         checkpoints_dir = os.path.join(_ROOT, "03_Model_Training", "checkpoints")
         os.makedirs(checkpoints_dir, exist_ok=True)
         ts_fs = time.strftime("%Y%m%d_%H%M%S")
@@ -505,7 +542,7 @@ def run_kfold(args):
     kfold_elapsed = time.time() - kfold_t0
 
     def _mean_std(key):
-        vals = [fs[key] for fs in fold_summaries if fs[key] == fs[key]]  # NaN 제외(자기 자신과 다름 판정)
+        vals = [fs[key] for fs in fold_summaries if fs[key] == fs[key]]  # exclude NaN (NaN != NaN check)
         if not vals:
             return float("nan"), float("nan")
         mean = sum(vals) / len(vals)
@@ -518,12 +555,12 @@ def run_kfold(args):
         agg[key + "_mean"] = round(mean, 4)
         agg[key + "_std"] = round(std, 4)
 
-    print(f"\n{'='*20} [K-Fold(k={args.kfold}) 집계 결과 - {args.variant}] {'='*20}")
+    print(f"\n{'='*20} [K-Fold(k={args.kfold}) aggregate result - {args.variant}] {'='*20}")
     print(f"Accuracy : {agg['test_accuracy_mean']*100:.2f}% ± {agg['test_accuracy_std']*100:.2f}%p")
     print(f"Precision: {agg['test_precision_macro_mean']*100:.2f}% ± {agg['test_precision_macro_std']*100:.2f}%p")
     print(f"Recall   : {agg['test_recall_macro_mean']*100:.2f}% ± {agg['test_recall_macro_std']*100:.2f}%p")
     print(f"F1       : {agg['test_f1_macro_mean']*100:.2f}% ± {agg['test_f1_macro_std']*100:.2f}%p")
-    print(f"총 소요시간: {kfold_elapsed:.1f}s ({kfold_elapsed/3600:.2f}시간)")
+    print(f"Total elapsed time: {kfold_elapsed:.1f}s ({kfold_elapsed/3600:.2f} hours)")
 
     timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
     timestamp_fs = time.strftime("%Y%m%d_%H%M%S")
@@ -545,66 +582,78 @@ def run_kfold(args):
             "fold_summaries": fold_summaries,
             "fold_records": fold_records,
         }, f, ensure_ascii=False, indent=2)
-    print(f"K-Fold 집계 결과 JSON 저장: {out_path}")
+    print(f"K-Fold aggregate result JSON saved: {out_path}")
 
 
 def main():
-    p = argparse.ArgumentParser(description="Ablation Study 모델 학습 + 정확도 출력")
+    p = argparse.ArgumentParser(description="Train an Ablation Study model + print accuracy")
     p.add_argument("--variant", choices=list(VARIANT_MODELS.keys()), default="base")
-    # [2026-07-20 갱신] 기본값이 존재하지 않는 경로(data_final_303.csv, 전처리06_리사이즈_최종)를
-    # 가리키고 있던 걸 발견 - 이번 세션 내내 --csv_path/--image_dir를 매번 직접 지정해서
-    # 드러나지 않았음. 여러 전처리 변형(min-max/N4없음, N4있음, z-score)을 비교한 결과
-    # min-max+N4없음(전처리_ref21order_v1)이 가장 우수·안정적이어서 이걸 표준으로 채택
-    # (상세: 01_Preprocessing/devnotes/전처리_ref21order_v1_상세기록.md, devnotes/전처리_변형_종합비교.md).
+    # [2026-07-20 update] Found that the defaults were pointing at paths that don't exist
+    # (data_final_303.csv, 전처리06_리사이즈_최종) — this went unnoticed because --csv_path/
+    # --image_dir were always specified directly throughout this session. After comparing
+    # several preprocessing variants (min-max without N4, with N4, z-score), min-max
+    # without N4 (전처리_ref21order_v1) was the best and most stable, so it was adopted as
+    # the standard (details: 01_Preprocessing/devnotes/전처리_ref21order_v1_상세기록.md,
+    # devnotes/전처리_변형_종합비교.md).
     p.add_argument("--csv_path", type=str, default=os.path.join(_ROOT, "01_Preprocessing", "data_0713_wsl_v2.csv"))
     p.add_argument("--image_dir", type=str, default=os.path.join(_ROOT, "01_Preprocessing", "전처리_ref21order_v1"))
     p.add_argument("--epochs", type=int, default=30)
-    # [2026-07-20 변경] variant마다 논문 그리드서치 최적값이 다르므로(VARIANT_DEFAULT_HP
-    # 참조) 여기서는 고정 기본값을 주지 않고 None으로 둔 뒤, args.variant가 정해진
-    # 다음에 VARIANT_DEFAULT_HP에서 채워 넣음. --batch_size/--lr을 직접 지정하면 그 값이
-    # 우선 적용됨(그리드서치 재현이 아닌 별도 실험을 하고 싶을 때 사용).
+    # [2026-07-20 change] Since the paper's grid-search optimum differs per variant (see
+    # VARIANT_DEFAULT_HP), no fixed default is given here — left as None and filled in
+    # from VARIANT_DEFAULT_HP once args.variant is known. Specifying --batch_size/--lr
+    # directly takes priority (use this for a separate experiment rather than
+    # reproducing the grid search).
     p.add_argument("--batch_size", type=int, default=None)
     p.add_argument("--lr", type=float, default=None)
     p.add_argument("--weight_decay", type=float, default=0.0001)
     p.add_argument("--seed", type=int, default=42)
-    # [2026-07 추가] 논문 미기재, 학습 안정화를 위한 자체 결정값 - 스크립트 상단 docstring 참조
+    # [2026-07 addition] Unspecified by the paper, decided independently for training stability — see the module docstring above
     p.add_argument("--grad_clip_norm", type=float, default=1.0)
-    # [2026-07-20 추가] 사용자 요청: val_acc가 N epoch 연속 개선되지 않으면(과적합 신호)
-    # 남은 epoch을 다 채우지 않고 조기 종료. 어차피 test 평가는 항상 best-validation
-    # 체크포인트를 쓰므로(위 Table 5 인용부 참조) 결과 값 자체는 바뀌지 않고, 더 이상
-    # 개선 안 되는 뒤쪽 epoch을 도는 시간만 절약됨.
+    # [2026-07-20 addition] User request: if val_acc does not improve for N consecutive
+    # epochs (a sign of overfitting), stop early instead of running out the remaining
+    # epochs. Since test evaluation always uses the best-validation checkpoint anyway
+    # (see the Table 5 quote above), the result itself doesn't change — this only saves
+    # time that would otherwise be spent on later epochs that no longer improve.
     p.add_argument("--patience", type=int, default=5,
-                   help="validation loss가 이 횟수만큼 연속으로 개선 안 되면 조기 종료")
-    # [2026-07-20 추가] Variant1(batch=64, train 212개 -> epoch당 4배치)처럼 epoch당
-    # 업데이트 횟수가 적은 조합에서 patience만으로는 너무 이르게(실제 사례: best epoch
-    # 1~2, 6~7epoch만에 종료) 멈추는 문제가 있어 최소 학습 epoch 수를 강제함.
+                   help="Stop early if validation loss does not improve for this many consecutive epochs")
+    # [2026-07-20 addition] In combinations with few updates per epoch, like Variant1
+    # (batch=64, 212 train subjects -> 4 batches per epoch), patience alone stopped
+    # training too early (observed cases: best epoch 1-2, stopping after only 6-7
+    # epochs) — so a minimum number of training epochs is enforced.
     p.add_argument("--min_epochs", type=int, default=15,
-                   help="이 epoch 수를 채우기 전에는 조기 종료를 허용하지 않음")
+                   help="Do not allow early stopping before this many epochs have been completed")
     p.add_argument(
         "--no_calibrate_init", action="store_false", dest="calibrate_init", default=True,
-        help="classifier 초기화 출력 스케일 보정 비활성화(기본은 활성) - 스크립트 상단 docstring 참조",
+        help="Disable classifier initialization output-scale calibration (on by default) - see the module docstring above",
     )
-    # [2026-07-23 추가] 논문 Table5("k-fold CV=5")를 실제로 반영해달라는 요청 - 지금까지는
-    # 이 항목을 "그리드서치 내부 검증용"으로 해석해 단일 70/15/15 holdout만 실행해왔음
-    # (DEVIATIONS.md 6번 섹션 참조). --kfold 5(또는 10/15)를 주면 get_kfold_splits_with_val()
-    # 로 fold마다 별도 학습을 돌리고, 결과를 하나의 집계 JSON(fold별 값 + 평균/표준편차)으로
-    # 저장함. 지정하지 않으면(기본 None) 기존 단일 holdout 방식 그대로 동작.
+    # [2026-07-23 addition] A request to actually reflect the paper's Table 5 ("k-fold
+    # CV=5") — until now this item had been interpreted as "for internal grid-search
+    # validation" and only a single 70/15/15 holdout had been run (see DEVIATIONS.md
+    # section 6). Passing --kfold 5 (or 10/15) runs a separate training per fold via
+    # get_kfold_splits_with_val() and saves the results into a single aggregate JSON
+    # (per-fold values + mean/std). If not specified (default None), behaves exactly
+    # like the existing single-holdout method.
     p.add_argument("--kfold", type=int, default=None, choices=[5, 10, 15],
-                   help="지정 시 Table5의 k-fold CV를 재현(fold마다 학습, 결과 집계). 미지정시 기존 단일 holdout")
-    # [2026-07-25 추가] 클래스 붕괴(소수 클래스 recall 0%) 대응 - 논문에 없는 자체 결정
-    # 항목이므로 기본값 off로 두고, 명시적으로 지정했을 때만 적용(기존 결과 재현성 유지).
+                   help="If given, reproduces Table 5's k-fold CV (trains per fold, aggregates results). If omitted, uses the existing single holdout")
+    # [2026-07-25 addition] Addresses class collapse (minority-class recall 0%) — an item
+    # not in the paper and decided independently, so defaults to off and only applies
+    # when explicitly specified (preserves reproducibility of existing results).
     p.add_argument("--class_weighted", action="store_true", default=False,
-                   help="train_loader의 실제 클래스 분포로 역빈도 가중치를 계산해 CrossEntropyLoss에 적용(학습 시에만, test/val 평가 loss는 비가중)")
-    # [2026-07-25 추가] class_weighted(손실 가중)만으로는 Prodromal recall이 0%에서 안 움직여
-    # 병행 시도 - WeightedRandomSampler로 train 샘플링 자체를 역빈도로 재조정(val/test는
-    # 실제 분포 그대로 유지, 평가 공정성 위해 손대지 않음). 기본 off, 명시적 지정 시만 적용.
+                   help="Compute inverse-frequency weights from train_loader's actual class distribution and apply to CrossEntropyLoss (training only; test/val evaluation loss stays unweighted)")
+    # [2026-07-25 addition] class_weighted (loss weighting) alone didn't move Prodromal
+    # recall off 0%, so tried alongside it — re-weights the train sampling itself via
+    # WeightedRandomSampler by inverse frequency (val/test are left untouched, kept at
+    # the real distribution, for evaluation fairness). Off by default, applies only when
+    # explicitly specified.
     p.add_argument("--sampler_weighted", action="store_true", default=False,
-                   help="train_loader를 WeightedRandomSampler(역빈도, 복원추출)로 구성 - class_weighted와 병행 적용 가능")
-    # [2026-07-25 추가] 체크포인트 선택 기준 비교 실험용 - 논문 Table5("best validation
-    # performance")가 accuracy/loss 어느 쪽인지 명시하지 않아 이 프로젝트는 val_loss를
-    # 써왔는데, 팀원 J는 val_acc(동점시 val_loss)를 씀 - 같은 기준으로 바꿔서 비교해보기 위함.
+                   help="Build train_loader as a WeightedRandomSampler (inverse frequency, with replacement) - can be combined with class_weighted")
+    # [2026-07-25 addition] For checkpoint-selection-criterion comparison experiments —
+    # the paper's Table 5 ("best validation performance") doesn't specify whether that
+    # means accuracy or loss, so this project has used val_loss, while teammate J uses
+    # val_acc (tie-broken by val_loss) — this lets you switch to the same criterion for
+    # comparison.
     p.add_argument("--checkpoint_metric", type=str, default="val_loss", choices=["val_loss", "val_acc"],
-                   help="best-checkpoint 선택 기준. val_loss(기본, 기존 동작) 또는 val_acc(팀원 J와 동일, 동점시 val_loss로 tie-break)")
+                   help="Best-checkpoint selection criterion. val_loss (default, existing behavior) or val_acc (same as teammate J, tie-broken by val_loss)")
     args = p.parse_args()
 
     default_hp = VARIANT_DEFAULT_HP[args.variant]
@@ -631,26 +680,29 @@ def main():
     model_cls = VARIANT_MODELS[args.variant]
     model = model_cls(num_classes=3).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    print(f"[모델] {args.variant} ({model_cls.__name__}), 파라미터 수={n_params:,}")
+    print(f"[Model] {args.variant} ({model_cls.__name__}), parameter count={n_params:,}")
 
     class_weights = None
     class_weight_values = None
     if args.class_weighted:
         class_weights, class_counts = compute_class_weights(train_loader, n_classes=3, device=device)
         class_weight_values = [round(w, 4) for w in class_weights.tolist()]
-        print(f"[클래스 가중치] train 분포(Control/Prodromal/PD)={class_counts} -> "
-              f"가중치 Control={class_weight_values[0]:.4f} Prodromal={class_weight_values[1]:.4f} PD={class_weight_values[2]:.4f}")
+        print(f"[Class weights] train distribution (Control/Prodromal/PD)={class_counts} -> "
+              f"weights Control={class_weight_values[0]:.4f} Prodromal={class_weight_values[1]:.4f} PD={class_weight_values[2]:.4f}")
 
-    # [2026-07-23 리팩터] classifier 초기화 스케일 보정은 train_loop() 내부에서 수행됨
-    # (calibrate_init=args.calibrate_init로 전달) - 여기서 별도로 호출하면 두 번 적용되는
-    # 버그가 생기므로 제거.
-    # 아래 학습 루프(epoch 순회 + best-validation-loss 체크포인트
-    # 선택 + 조기종료 + precision/recall/f1 기록)는 train_loop()로 추출됨 - run_kfold()도
-    # 동일 함수를 호출하므로 단일 holdout/k-fold 두 경로가 완전히 같은 학습 로직을 씀.
-    # [2026-07-20 변경] best/조기종료 판단 기준을 val_acc -> val_loss로 변경. val 샘플이
-    # 45개뿐이라 val_acc는 1/45(~2.2%p) 단위로만 움직이는 양자화된 지표라 여러 epoch
-    # 연속으로 완전히 같은 값이 나오기 쉬움(실제로 seed42/43 모두 5epoch 내내 고정값 관찰).
-    # val_loss는 연속값이라 같은 상황에서도 학습 진행 여부를 훨씬 민감하게 반영함.
+    # [2026-07-23 refactor] Classifier initialization scale calibration is now performed
+    # inside train_loop() (passed via calibrate_init=args.calibrate_init) - removed here
+    # since calling it separately would apply it twice (a bug).
+    # The training loop below (epoch iteration + best-validation-loss checkpoint
+    # selection + early stopping + precision/recall/f1 recording) has been extracted into
+    # train_loop() - run_kfold() calls the same function, so the single-holdout and
+    # k-fold paths use exactly the same training logic.
+    # [2026-07-20 change] Changed the best/early-stopping criterion from val_acc to
+    # val_loss. With only 45 val samples, val_acc is a quantized metric that only moves in
+    # steps of 1/45 (~2.2 pp), so it's easy to get the exact same value for several
+    # consecutive epochs (observed in practice: both seed42/43 stayed fixed for 5 straight
+    # epochs). val_loss is a continuous value, so even in the same situation it reflects
+    # training progress much more sensitively.
     loop_result = train_loop(
         model, train_loader, val_loader, device, lr=args.lr, weight_decay=args.weight_decay,
         epochs=args.epochs, grad_clip_norm=args.grad_clip_norm, patience=args.patience,
@@ -664,12 +716,13 @@ def main():
     best_state = loop_result["best_state"]
     elapsed = loop_result["elapsed"]
     actual_epochs = loop_result["actual_epochs"]
-    print(f"\n총 학습 시간: {elapsed:.1f}s")
+    print(f"\nTotal training time: {elapsed:.1f}s")
 
-    # 논문 Table 5("Selected the optimal hyperparameters based on best validation
-    # performance")를 따라, 마지막 epoch가 아닌 best-validation epoch의 가중치로 test 평가
-    print(f"\n[체크포인트 선택] Best validation epoch = {best_epoch}/{actual_epochs} "
-          f"(val_loss={best_val_loss:.4f}, val_acc={best_val_acc:.4f}, {best_val_acc*100:.2f}%) - 이 시점 가중치로 test 평가")
+    # Following the paper's Table 5 ("Selected the optimal hyperparameters based on best
+    # validation performance"), test is evaluated using the best-validation epoch's
+    # weights, not the last epoch's
+    print(f"\n[Checkpoint selection] Best validation epoch = {best_epoch}/{actual_epochs} "
+          f"(val_loss={best_val_loss:.4f}, val_acc={best_val_acc:.4f}, {best_val_acc*100:.2f}%) - evaluating test with this epoch's weights")
 
     criterion = nn.CrossEntropyLoss()
     test_result = evaluate_final(model, test_loader, device, criterion, "Test")
@@ -677,36 +730,40 @@ def main():
     test_result["best_val_acc"] = best_val_acc
 
     # ============================================================
-    # 논문 Table 3 정보 (Study 1 구조 정보 + Study 2 하이퍼파라미터 + 4개 평가지표)
-    # 논문 값과 우리 모델 값을 한 표에서 나란히 비교할 수 있도록 구성
+    # Paper Table 3 information (Study 1 architecture info + Study 2 hyperparameters +
+    # 4 evaluation metrics)
+    # Structured so paper values and our model's values can be compared side by side in
+    # one table
     # ============================================================
-    # [2026-07-20 추가] Variant1(9-layer, conv 3개) 등록. Study1 구조/정확도(85.75%)는
-    # 논문 원문 직접 인용으로 확정("three 3D-conv layers... 9-layer architecture...
-    # achieving a model accuracy of 85.75%", ablation_models.py CNN3D_Variant1 참조).
-    # Study2 accuracy/precision/recall/f1(88.25/89.93/84.28/87.43) 및 나머지 그리드서치
-    # 항목(Pooling/Flatten/Batch/LR)은 Table3 Study2 표에서 Variant1 열을 육안으로 직접
-    # 확인 완료(아래 "variant1" 딕셔너리 주석 참조) - 더 이상 잠정 가정 아님.
-    # [2026-07-20 추가] Variant2(17-layer, conv 2+3개, pooling 2회) 등록. Study1
-    # 구조/정확도(88.76%)는 논문 원문 직접 인용으로 확정("two 3D-conv layers...
-    # three 3D-conv layers... 17-layer architecture... achieving an accuracy of
-    # 88.76%", ablation_models.py CNN3D_Variant2 참조 - conv/pooling 개수 표기는
-    # 논문 Table3 Study1 원문의 "2+3"/"1+1" 표기 그대로 사용). Study2
-    # accuracy/precision/recall/f1(90.28/91.83/87.72/90.81)은 모델_아키텍처_분석.md
-    # Table3 인용부 확인.
-    # [2026-07-21 정정] Table3 Study2 표를 고해상도로 렌더링해 Base/Variant1/Variant2/
-    # Variant3 4개 열 전부 재확인. Base의 batch_size를 32로 잘못 읽고 있었던 게 드러남
-    # (실제는 64, Variant3가 32 - 서로 반대). Variant2의 batch_size도 "Base와 동일"
-    # 가정으로 32를 썼었는데 이 역시 64로 정정(Pooling=Max/Flatten=Flatten/LR=0.01은
-    # 기존 가정이 맞았음 - 육안 확인으로 최종 확정).
+    # [2026-07-20 addition] Registered Variant1 (9-layer, 3 conv). Study 1
+    # architecture/accuracy (85.75%) confirmed by direct quote from the paper ("three
+    # 3D-conv layers... 9-layer architecture... achieving a model accuracy of 85.75%",
+    # see ablation_models.py CNN3D_Variant1). Study 2 accuracy/precision/recall/f1
+    # (88.25/89.93/84.28/87.43) and the remaining grid-search items (Pooling/Flatten/
+    # Batch/LR) were directly confirmed by eye in the Variant1 column of Table 3 Study 2
+    # (see the "variant1" dict comment below) - no longer a tentative assumption.
+    # [2026-07-20 addition] Registered Variant2 (17-layer, 2+3 conv, 2 pooling stages).
+    # Study 1 architecture/accuracy (88.76%) confirmed by direct quote from the paper
+    # ("two 3D-conv layers... three 3D-conv layers... 17-layer architecture... achieving
+    # an accuracy of 88.76%", see ablation_models.py CNN3D_Variant2 - the conv/pooling
+    # count notation uses the paper Table 3 Study 1 text's own "2+3"/"1+1" notation as-is).
+    # Study 2 accuracy/precision/recall/f1 (90.28/91.83/87.72/90.81) confirmed in the
+    # Table 3 citation in 모델_아키텍처_분석.md.
+    # [2026-07-21 correction] Re-rendered Table 3 Study 2 at higher resolution and
+    # re-checked all 4 columns (Base/Variant1/Variant2/Variant3). Found that Base's
+    # batch_size had been misread as 32 (actually 64, with Variant3 at 32 - the two were
+    # swapped). Variant2's batch_size had also been written as 32 under the "same as
+    # Base" assumption, likewise corrected to 64 (Pooling=Max/Flatten=Flatten/LR=0.01
+    # were correct as previously assumed - now finally confirmed by eye).
     paper_architecture = {
         "base": {"n_conv_layers": "2", "n_pooling_layers": "1", "test_acc": 0.8202, "finding": "Lowest accuracy"},
         "variant1": {"n_conv_layers": "3", "n_pooling_layers": "1", "test_acc": 0.8575, "finding": "Intermediate"},
-        # variant1_untuned은 conv/pooling 개수(구조)가 variant1과 동일 - Study1 목표치도 동일하게 사용
+        # variant1_untuned has the same conv/pooling counts (architecture) as variant1 - uses the same Study 1 target too
         "variant1_untuned": {"n_conv_layers": "3", "n_pooling_layers": "1", "test_acc": 0.8575, "finding": "Intermediate"},
         "variant2": {"n_conv_layers": "2+3", "n_pooling_layers": "1+1", "test_acc": 0.8876, "finding": "Intermediate"},
-        # [2026-07-21 추가] Variant3(24-layer, conv 2+3+2개, pooling 3회). 사용자가
-        # 제공한 "Proposed 3D CNN" 다이어그램으로 구조 확정(ablation_models.py
-        # CNN3D_Variant3 참조) - conv 블록 2+3+2, Study1 목표 89.43%("Highest").
+        # [2026-07-21 addition] Variant3 (24-layer, 2+3+2 conv, 3 pooling stages).
+        # Architecture confirmed from the "Proposed 3D CNN" diagram the user provided (see
+        # ablation_models.py CNN3D_Variant3) - conv blocks 2+3+2, Study 1 target 89.43% ("Highest").
         "variant3": {"n_conv_layers": "2+3+2", "n_pooling_layers": "1+1+1", "test_acc": 0.8943, "finding": "Highest"},
     }
     paper_study2 = {
@@ -715,43 +772,45 @@ def main():
             "optimizer": "Adam", "lr": 0.01, "epochs": 30,
             "accuracy": 0.8496, "precision": 0.8734, "recall": 0.8154, "f1": 0.8532,
         },
-        # [2026-07-20 정정] Table3 Study2 Variant1 열을 육안으로 직접 확인 - 이전엔
-        # Base와 동일값으로 잠정 가정했으나 전부 다른 값이었음이 확인됨:
-        # Pooling=Average(Base=Max), Flatten=Global max(Base=Flatten, 구조 자체가
-        # 다름 - ablation_models.py CNN3D_Variant1 참조), Batch=64(Base도 64로 동일 -
-        # 2026-07-21 재확인), LR=0.001(Base=0.01). Activation=ReLU/Optimizer=Adam/
-        # Epoch=30은 Base와 동일.
+        # [2026-07-20 correction] Directly confirmed by eye in the Table 3 Study 2
+        # Variant1 column - previously tentatively assumed to match Base's values, but
+        # turned out all different: Pooling=Average (Base=Max), Flatten=Global max
+        # (Base=Flatten, the architecture itself differs - see ablation_models.py
+        # CNN3D_Variant1), Batch=64 (same as Base - re-confirmed 2026-07-21),
+        # LR=0.001 (Base=0.01). Activation=ReLU/Optimizer=Adam/Epoch=30 same as Base.
         "variant1": {
             "pooling": "Average", "activation": "ReLU", "batch_size": 64, "flatten": "Global max",
             "optimizer": "Adam", "lr": 0.001, "epochs": 30,
             "accuracy": 0.8825, "precision": 0.8993, "recall": 0.8428, "f1": 0.8743,
         },
-        # [2026-07-21 육안 확인 완료] Pooling=Max/Flatten=Flatten/LR=0.01은 기존
-        # 잠정 가정이 맞았고, batch_size만 64로 정정(32였던 건 오독).
+        # [2026-07-21 confirmed by eye] Pooling=Max/Flatten=Flatten/LR=0.01 were correct
+        # as previously assumed; only batch_size is corrected to 64 (32 was a misreading).
         "variant2": {
             "pooling": "Max", "activation": "ReLU", "batch_size": 64, "flatten": "Flatten",
             "optimizer": "Adam", "lr": 0.01, "epochs": 30,
             "accuracy": 0.9028, "precision": 0.9183, "recall": 0.8772, "f1": 0.9081,
         },
-        # [2026-07-21 추가] "튜닝 전"(Study1) 재현용 - 사용자 결정에 따라 전 variant
-        # 공통 기본 하이퍼파라미터(Max/Flatten/64/0.01) 사용. 목표 정확도는 Study1의
-        # 85.75%(논문이 Study1에서는 precision/recall/f1을 안 보고해 None으로 둠 -
-        # 비교표에서 "N/A(Study1 미보고)"로 표시됨).
+        # [2026-07-21 addition] For reproducing the "pre-tuning" (Study 1) version - per a
+        # user decision, uses the common default hyperparameters shared across all
+        # variants (Max/Flatten/64/0.01). Target accuracy is Study 1's 85.75% (the paper
+        # does not report precision/recall/f1 for Study 1, so these are left as None -
+        # shown as "N/A(Study1 미보고)" in the comparison table).
         "variant1_untuned": {
             "pooling": "Max", "activation": "ReLU", "batch_size": 64, "flatten": "Flatten",
             "optimizer": "Adam", "lr": 0.01, "epochs": 30,
             "accuracy": 0.8575, "precision": None, "recall": None, "f1": None,
         },
-        # [2026-07-21 추가] Table3 Study2 Variant3 열 육안 확인 완료. Base/V1/V2와
-        # 달리 batch_size=32(나머지 셋은 64) - 표에서 유일하게 다른 값.
+        # [2026-07-21 addition] Confirmed by eye in the Table 3 Study 2 Variant3 column.
+        # Unlike Base/V1/V2, batch_size=32 (the other three are 64) - the one value that differs in the table.
         "variant3": {
             "pooling": "Average", "activation": "ReLU", "batch_size": 32, "flatten": "Global max",
             "optimizer": "Adam", "lr": 0.001, "epochs": 30,
             "accuracy": 0.9341, "precision": 0.9576, "recall": 0.8898, "f1": 0.9168,
         },
     }
-    # 비교표 "실험값" 칸에 쓸, 실제 우리 모델의 구조 설명(변형마다 다름 - 이전엔
-    # Base 문구가 하드코딩돼 있어 Variant1/2에도 잘못 표시되던 문제 수정)
+    # The actual architecture description of our model, for the comparison table's
+    # "experimental value" column (differs per variant - previously the Base text was
+    # hardcoded and incorrectly shown for Variant1/2 too, now fixed)
     variant_arch_desc = {
         "base": {"conv": "2 (conv1, conv2)", "pool": "1 (MaxPool3d)",
                  "pool_type": "Max (MaxPool3d)", "flatten_type": "Flatten"},
@@ -759,10 +818,10 @@ def main():
                      "pool_type": "Average (AvgPool3d)", "flatten_type": "Global max (AdaptiveMaxPool3d)"},
         "variant1_untuned": {"conv": "3 (conv1~conv3)", "pool": "1 (MaxPool3d)",
                               "pool_type": "Max (MaxPool3d)", "flatten_type": "Flatten"},
-        "variant2": {"conv": "2+3 (블록1 2개 + 블록2 3개)", "pool": "1+1 (블록마다 1개, MaxPool3d)",
+        "variant2": {"conv": "2+3 (block1: 2 + block2: 3)", "pool": "1+1 (1 per block, MaxPool3d)",
                      "pool_type": "Max (MaxPool3d)", "flatten_type": "Flatten"},
-        "variant3": {"conv": "2+3+2 (블록1 2개 + 블록2 3개 + 블록3 2개)",
-                     "pool": "1+1+1 (블록마다 1개, AvgPool3d)",
+        "variant3": {"conv": "2+3+2 (block1: 2 + block2: 3 + block3: 2)",
+                     "pool": "1+1+1 (1 per block, AvgPool3d)",
                      "pool_type": "Average (AvgPool3d)",
                      "flatten_type": "Global max (AdaptiveMaxPool3d) + FC-1/FC-2"},
     }
@@ -772,7 +831,7 @@ def main():
     paper_hyperparams = {k: {"epochs": v["epochs"], "batch_size": v["batch_size"], "lr": v["lr"]}
                           for k, v in paper_study2.items()}
 
-    comparison_rows = []  # (항목, 논문 값, 우리 모델 값, 비고)
+    comparison_rows = []  # (item, paper value, our model's value, note)
 
     if args.variant in paper_architecture:
         arch = paper_architecture[args.variant]
@@ -782,13 +841,13 @@ def main():
         actual_recall = test_result.get("recall_macro", float("nan"))
         actual_f1 = test_result.get("f1_macro", float("nan"))
 
-        # -- 구조(Study 1) --
+        # -- Architecture (Study 1) --
         comparison_rows.append(("Conv layer 개수", str(arch["n_conv_layers"]), arch_desc["conv"], "일치"))
         comparison_rows.append(("Pooling layer 개수", str(arch["n_pooling_layers"]), arch_desc["pool"], "일치"))
         comparison_rows.append(("구조 단계 Test Accuracy (Study1, 튜닝 전)",
                                  f"{arch['test_acc']*100:.2f}%", "-", f"Finding: \"{arch['finding']}\""))
 
-        # -- 하이퍼파라미터(Study 2) --
+        # -- Hyperparameters (Study 2) --
         comparison_rows.append(("Pooling 종류", s2["pooling"], arch_desc["pool_type"],
                                  "일치" if s2["pooling"] in arch_desc["pool_type"] else "다름"))
         comparison_rows.append(("Activation", s2["activation"], "ReLU",
@@ -806,17 +865,18 @@ def main():
                                  (f"조기 종료(요청 {args.epochs}epoch 중 {actual_epochs}epoch)" if actual_epochs < args.epochs
                                   else "다름 - 확인 필요")))
 
-        # -- 평가지표 4종(Study 2 기준, 논문과 동일 하이퍼파라미터) --
-        # [2026-07 변경] 차이(%p)는 표에 안 적고 실험값/논문값을 나란히 칸으로만 구분
-        # [2026-07-21 추가] variant1_untuned(Study1 재현)처럼 논문이 precision/recall/f1을
-        # 안 보고한 경우를 위한 N/A 처리
+        # -- 4 evaluation metrics (Study 2 basis, same hyperparameters as the paper) --
+        # [2026-07 change] Does not write the difference (pp) into the table; experimental
+        # value/paper value are just shown side by side in separate columns
+        # [2026-07-21 addition] N/A handling for cases like variant1_untuned (Study 1
+        # reproduction) where the paper didn't report precision/recall/f1
         fmt_pct = lambda v: f"{v*100:.2f}%" if v is not None else "N/A(Study1 미보고)"
         comparison_rows.append(("Accuracy", fmt_pct(s2["accuracy"]), f"{test_result['accuracy']*100:.2f}%", ""))
         comparison_rows.append(("Precision", fmt_pct(s2["precision"]), f"{actual_precision*100:.2f}%", ""))
         comparison_rows.append(("Recall", fmt_pct(s2["recall"]), f"{actual_recall*100:.2f}%", ""))
         comparison_rows.append(("F1-score", fmt_pct(s2["f1"]), f"{actual_f1*100:.2f}%", ""))
 
-        # -- Finding 비교 (논문의 상대순위 vs 우리 모델의 목표 대비 판정) --
+        # -- Finding comparison (the paper's relative ranking vs. our model's judgment against the target) --
         acc_diff_pct = (test_result["accuracy"] - s2["accuracy"]) * 100
         if acc_diff_pct >= -3:
             our_finding = f"논문 목표치({s2['accuracy']*100:.2f}%)와 근접 - 정상 재현으로 판단"
@@ -829,15 +889,17 @@ def main():
         comparison_rows.append(("Finding (우리 모델, 자동판정)", "-", our_finding,
                                  f"기준: Study2 목표({s2['accuracy']*100:.2f}%) 대비 차이 {acc_diff_pct:+.2f}%p"))
 
-        # -- 소요 시간(논문에 없음, 참고용) --
+        # -- Elapsed time (not in the paper, for reference only) --
         comparison_rows.append(("총 소요 시간", "-", f"{elapsed:.1f}초 (약 {elapsed/60:.1f}분)", "논문 미기재"))
         comparison_rows.append(("Epoch당 평균 시간", "-", f"{elapsed/max(actual_epochs,1):.1f}초", "논문 미기재"))
 
         diff = test_result["accuracy"] - s2["accuracy"]
 
-    # ---- 콘솔에 표 형태로 출력 ----
-    # [2026-07 변경] 실험값 칸을 논문값보다 앞에 두고(요청: "실험값 논문값 이렇게"), 비고 칸은
-    # 일치 여부/Finding처럼 값 자체가 아닌 주석에만 사용(수치 비교 행은 위에서 비고를 비움)
+    # ---- Print as a table to the console ----
+    # [2026-07 change] Puts the experimental-value column before the paper-value column
+    # (per request: "experimental value, paper value, in that order"); the note column is
+    # only used for things like match/mismatch or Finding, not the value itself (numeric
+    # comparison rows leave the note empty above)
     print("\n========== [논문(Table 3) vs 우리 모델 비교표] ==========")
     if comparison_rows:
         col1_w = max(len(r[0]) for r in comparison_rows) + 2
@@ -849,23 +911,25 @@ def main():
         for label, paper_v, model_v, note in comparison_rows:
             print(f"{label:<{col1_w}}{model_v:<{col2_w}}{paper_v:<{col3_w}}{note}")
     else:
-        print("논문 보고값이 없는 모델입니다.")
+        print("This model has no paper-reported value.")
     print("=" * 60)
     import csv
 
-    # 로그 파일에 누적 기록 (TXT)
+    # Append to the log file (TXT)
     log_path = os.path.join(_ROOT, "03_Model_Training", "training_log.txt")
     with open(log_path, "a", encoding="utf-8") as f:
         timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
-        timestamp_fs = time.strftime("%Y%m%d_%H%M%S")  # 파일명용(콜론 등 제외, JSON 파일명에 사용)
-        # [2026-07-20 추가] epoch 수가 적은(<5) 실행은 정식 30-epoch 비교용이 아니라
-        # 배선 확인용 스모크 테스트인 경우가 대부분 - 로그에서 바로 구분되도록 표시
+        timestamp_fs = time.strftime("%Y%m%d_%H%M%S")  # for filenames (no colons etc., used in JSON filenames)
+        # [2026-07-20 addition] A run with a small epoch count (<5) is usually a smoke
+        # test for checking the wiring, not a proper 30-epoch comparison run - tagged so
+        # it's immediately distinguishable in the log
         test_tag = " (스모크 테스트)" if args.epochs < 5 else ""
-        # [2026-07-20 변경] 조기 종료된 경우 실제로 돈 epoch 수(actual_epochs)를 남기고,
-        # 요청한 최대 epoch(args.epochs)와 다르면 "(조기 종료)"를 표시해 혼동 방지
+        # [2026-07-20 change] On early stopping, record the actual number of epochs run
+        # (actual_epochs), and show "(early stop)" if it differs from the requested max
+        # epochs (args.epochs), to avoid confusion
         early_stop_tag = f" (조기 종료, 요청 {args.epochs})" if actual_epochs < args.epochs else ""
         f.write(f"\n[{timestamp}] Variant: {args.variant}{test_tag} | Epochs: {actual_epochs}{early_stop_tag} | Batch: {args.batch_size} | 총 소요시간: {elapsed:.1f}s\n")
-        # [2026-07 변경] 실험값을 먼저 적고 논문값을 뒤에, 차이(%p)는 안 적음(요청 반영)
+        # [2026-07 change] Write the experimental value first, then the paper value after; don't write the difference (pp) (per request)
         if args.variant in paper_acc_study2:
             p_ep = paper_hyperparams[args.variant]["epochs"]
             p_bs = paper_hyperparams[args.variant]["batch_size"]
@@ -877,10 +941,10 @@ def main():
             f.write(f"  - [실험값] Acc: {test_result['accuracy']*100:.2f}%\n")
             diff = 0.0
         f.write("-" * 50 + "\n")
-    print(f"로그 누적 기록 완료 (TXT): {log_path}")
+    print(f"Log appended (TXT): {log_path}")
 
-    # 로그 파일에 누적 기록 (CSV)
-    # [2026-07 변경] 실험값 컬럼을 논문값 컬럼들보다 앞에 두고, Diff 컬럼은 제거(요청 반영)
+    # Append to the log file (CSV)
+    # [2026-07 change] Puts the experimental-value column before the paper-value columns, and removes the Diff column (per request)
     csv_log_path = os.path.join(_ROOT, "03_Model_Training", "training_log.csv")
     csv_exists = os.path.isfile(csv_log_path)
     with open(csv_log_path, "a", newline="", encoding="utf-8-sig") as f:
@@ -903,18 +967,19 @@ def main():
             paper_acc_s2_val,
             paper_acc_s1_val,
         ])
-    print(f"로그 누적 기록 완료 (CSV): {csv_log_path}")
+    print(f"Log appended (CSV): {csv_log_path}")
 
-    # [2026-07 추가] 기존에는 ablation_{variant}_result.json 고정 파일명이라 재실행 시
-    # 이전 실행의 상세 결과(특히 best checkpoint 관련 history)가 덮어써져 사라졌음.
-    # results/ 폴더에 실행 시각+정확도를 파일명에 포함시켜 실행마다 별도 파일로 누적 보존하고,
-    # 파일을 열지 않아도 폴더 목록만으로 결과를 스캔할 수 있게 함.
+    # [2026-07 addition] Previously used a fixed filename (ablation_{variant}_result.json),
+    # so re-running would overwrite and lose the previous run's detailed results
+    # (especially the best-checkpoint-related history). Now includes the run timestamp +
+    # accuracy in the filename under results/ so each run is preserved as its own file,
+    # and results can be scanned just from the folder listing without opening files.
     results_dir = os.path.join(_ROOT, "03_Model_Training", "results")
     os.makedirs(results_dir, exist_ok=True)
     acc_tag = f"{test_result['accuracy']*100:.1f}"
     out_path = os.path.join(results_dir, f"ablation_{args.variant}_{timestamp_fs}_acc{acc_tag}.json")
 
-    # summary를 history보다 먼저 두어 파일을 열자마자 핵심 결과부터 보이게 함
+    # Puts summary before history so the key results are visible as soon as the file is opened
     summary = {
         "timestamp": timestamp,
         "variant": args.variant,
@@ -926,8 +991,9 @@ def main():
             "class_weighted": args.class_weighted, "class_weights": class_weight_values,
             "sampler_weighted": args.sampler_weighted, "checkpoint_metric": args.checkpoint_metric,
         },
-        # [2026-07-20 추가] 조기 종료 여부 명시 - actual_epochs < epochs면 patience에 걸려
-        # 중단된 것(과적합 신호로 판단, best checkpoint는 항상 정상적으로 선택됨)
+        # [2026-07-20 addition] Explicitly records whether early stopping occurred - if
+        # actual_epochs < epochs, it was stopped by patience (treated as a sign of
+        # overfitting; the best checkpoint is always selected normally regardless)
         "actual_epochs": actual_epochs,
         "early_stopped": actual_epochs < args.epochs,
         "best_epoch": test_result.get("best_epoch"),
@@ -956,11 +1022,12 @@ def main():
             "n_params": n_params,
             "history": history_rounded,
         }, f, ensure_ascii=False, indent=2)
-    print(f"상세 결과 JSON 저장: {out_path}")
+    print(f"Detailed result JSON saved: {out_path}")
 
-    # [2026-07-21 추가] 이제까지는 best-validation 가중치(best_state)를 평가에만 쓰고
-    # 디스크에 저장하지 않아, 학습이 끝나면 가중치가 사라졌음(재실행마다 매번 새로 학습
-    # 필요). 09_Service의 실제 추론/XAI 데모가 이 파일을 로드해서 쓸 수 있도록 저장.
+    # [2026-07-21 addition] Until now the best-validation weights (best_state) were only
+    # used for evaluation and never saved to disk, so they disappeared once training
+    # finished (requiring retraining from scratch on every re-run). Saved so 09_Service's
+    # actual inference/XAI demo can load and use this file.
     checkpoints_dir = os.path.join(_ROOT, "03_Model_Training", "checkpoints")
     os.makedirs(checkpoints_dir, exist_ok=True)
     ckpt_path = os.path.join(checkpoints_dir, f"ablation_{args.variant}_{timestamp_fs}_acc{acc_tag}.pt")
@@ -978,7 +1045,7 @@ def main():
         "best_epoch": best_epoch,
         "timestamp": timestamp,
     }, ckpt_path)
-    print(f"체크포인트 저장 (09_Service 추론용): {ckpt_path}")
+    print(f"Checkpoint saved (for 09_Service inference): {ckpt_path}")
 
 
 if __name__ == "__main__":

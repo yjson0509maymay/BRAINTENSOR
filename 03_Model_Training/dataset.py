@@ -1,21 +1,24 @@
 # -*- coding: utf-8 -*-
 """
-dataset.py - PPMI T2 MRI 데이터셋 로더 및 논문 사양 평가 분할
+dataset.py - PPMI T2 MRI dataset loader and paper-spec evaluation splits
 
-근거: 모델_아키텍처_분석.md Table 5(3D-CNN/3D-ResNet 학습: 70% Train, 15%+15% Test/Val,
-k-fold=5), Table 6(Model 3/4: 5-fold, 10-fold, 15-fold cross validation).
+Basis: 모델_아키텍처_분석.md (model architecture analysis doc) Table 5
+(3D-CNN/3D-ResNet training: 70% Train, 15%+15% Test/Val, k-fold=5),
+Table 6 (Model 3/4: 5-fold, 10-fold, 15-fold cross validation).
 
-이전 세션의 dataset.py(단일 70/15/15 hold-out만 지원)를 대체합니다.
-이 버전은 두 가지 분할 전략을 모두 제공합니다:
+Replaces the earlier session's dataset.py (which supported only a single
+70/15/15 hold-out). This version provides both split strategies:
 
-  1. get_holdout_split()  - 3D-CNN/3D-ResNet 자체 학습용 (Table 5 사양: 70% Train,
-     나머지 30%를 Test/Validation으로 사용. 두 세트의 정확한 구분 비율은 논문에
-     명시되어 있지 않아 15%/15%로 균등 분할하는 기존 프로젝트 관행을 유지함 - DEVIATIONS.md 참조)
-  2. get_kfold_splits()   - Model 3/4(CCA 융합 + WOA 최적화 후 ML 분류기) 평가용
-     (Table 6 사양: k=5, 10, 15 모두 지원)
+  1. get_holdout_split()  - for standalone 3D-CNN/3D-ResNet training (Table 5
+     spec: 70% Train, remaining 30% as Test/Validation. The paper does not
+     specify the exact split between those two, so this keeps the project's
+     existing convention of an even 15%/15% split - see DEVIATIONS.md)
+  2. get_kfold_splits()   - for evaluating Model 3/4 (ML classifiers after
+     CCA fusion + WOA optimization) (Table 6 spec: supports k=5, 10, 15)
 
-모든 분할은 피험자(Subject) 단위로 수행되어 동일 피험자의 여러 스캔이 train/val/test
-사이에 걸쳐 누출(leakage)되지 않도록 합니다 (기존 프로젝트 원칙 유지).
+All splits are performed at the subject level, so that multiple scans from
+the same subject never leak across train/val/test (an existing project
+principle, kept as-is).
 """
 import os
 import csv
@@ -49,7 +52,7 @@ def _subject_labels(subject_to_samples):
 
 
 class PPMIT2Dataset(Dataset):
-    """56x56x56 T2 MRI 볼륨 데이터셋 (전처리06_리사이즈_최종 / 06_resized 기준)"""
+    """56x56x56 T2 MRI volume dataset (based on 전처리06_리사이즈_최종 / 06_resized)"""
 
     def __init__(self, samples, image_dir, transform=None, cache=False):
         self.samples = samples
@@ -85,7 +88,8 @@ class PPMIT2Dataset(Dataset):
 
 
 def augment_volume_3d(data, rng=None, use_rotation=True):
-    """학습 세트에만 on-the-fly 적용. 논문에 구체 기법 미기재 - 프로젝트 자체 파라미터(DEVIATIONS.md 참조)"""
+    """Applied on-the-fly to the train set only. The paper does not specify the
+    concrete technique - these are the project's own parameters (see DEVIATIONS.md)"""
     if rng is None:
         rng = np.random.default_rng()
     aug = data.copy()
@@ -105,8 +109,8 @@ def augment_volume_3d(data, rng=None, use_rotation=True):
 
 def get_holdout_split(csv_path, seed=42, train_frac=0.70, val_frac=0.15):
     """
-    3D-CNN / 3D-ResNet 자체 학습용 분할 (Table 5: 70% Train, 15%+15% Test/Val)
-    피험자 단위 stratified 분할.
+    Split for standalone 3D-CNN / 3D-ResNet training (Table 5: 70% Train, 15%+15% Test/Val)
+    Subject-level stratified split.
     """
     rng = np.random.default_rng(seed)
     samples = _load_samples(csv_path)
@@ -139,11 +143,11 @@ def get_holdout_split(csv_path, seed=42, train_frac=0.70, val_frac=0.15):
 
 def get_kfold_splits(csv_path, k=5, seed=42):
     """
-    Model 3/4 (CCA 융합 + WOA 최적화) 평가용 k-fold 분할 (Table 6: k=5, 10, 15 지원)
-    피험자 단위 stratified k-fold. 각 fold: (train_samples, test_samples) 튜플을 yield.
+    K-fold split for evaluating Model 3/4 (CCA fusion + WOA optimization) (Table 6: supports k=5, 10, 15)
+    Subject-level stratified k-fold. Each fold yields a (train_samples, test_samples) tuple.
     """
     if k not in (5, 10, 15):
-        raise ValueError(f"논문 Table 6은 k=5,10,15만 사용합니다 (요청값: {k})")
+        raise ValueError(f"Paper Table 6 only uses k=5,10,15 (requested: {k})")
 
     samples = _load_samples(csv_path)
     subject_to_samples = _group_by_subject(samples)
@@ -154,7 +158,7 @@ def get_kfold_splits(csv_path, k=5, seed=42):
         label_to_subs.setdefault(lab, []).append(sub)
 
     rng = np.random.default_rng(seed)
-    # 라벨별로 subject를 섞은 뒤 k개 fold로 균등 분배 (stratified k-fold, subject-level)
+    # Shuffle subjects within each label, then distribute evenly into k folds (stratified k-fold, subject-level)
     label_folds = {}
     for lab, subs in label_to_subs.items():
         subs = np.array(subs)
@@ -182,19 +186,22 @@ def get_kfold_splits(csv_path, k=5, seed=42):
 
 def get_kfold_splits_with_val(csv_path, k=5, seed=42, val_frac=0.15):
     """
-    3D-CNN/3D-ResNet 학습 자체의 k-fold cross validation용 (Table 5: "k-fold CV=5").
-    get_kfold_splits()와 달리 (train, val, test) 3분할을 yield함 - 학습 중 조기종료/
-    체크포인트 선택에 쓸 validation이 필요하기 때문.
+    For k-fold cross validation of the 3D-CNN/3D-ResNet training itself (Table 5: "k-fold CV=5").
+    Unlike get_kfold_splits(), this yields a 3-way (train, val, test) split, because
+    training needs a validation set for early stopping / checkpoint selection.
 
-    [2026-07-23 추가, 자체 결정] 논문 Table5는 "k-fold CV=5"만 명시하고, 학습 자체의
-    조기종료/체크포인트 선택에 쓸 validation을 fold 구조 어디서 떼어내는지는 기재하지
-    않음. Model-3/4 평가용 get_kfold_splits()와 동일한 fold 분할 로직(재현성을 위해
-    같은 방식 사용)을 그대로 쓰고, 남은 train 쪽에서 라벨별로 val_frac만큼만 추가로
-    떼어내는 nested holdout 방식을 채택함 - 데이터가 이미 적어(303명) 별도 validation
-    fold를 또 만들면 표본이 너무 작아지는 것을 피하기 위함.
+    [Added 2026-07-23, project's own decision] Paper Table 5 only specifies "k-fold
+    CV=5" and does not state where, within the fold structure, to carve out the
+    validation set used for the training run's own early stopping / checkpoint
+    selection. This reuses the exact same fold-splitting logic as get_kfold_splits()
+    (used for Model-3/4 evaluation, for reproducibility), and additionally carves out
+    val_frac per label from the remaining train portion - a nested holdout approach.
+    This avoids making the sample too small, since the dataset is already small
+    (303 subjects) and creating yet another separate validation fold would shrink
+    it further.
     """
     if k not in (5, 10, 15):
-        raise ValueError(f"논문 Table 6은 k=5,10,15만 사용합니다 (요청값: {k})")
+        raise ValueError(f"Paper Table 6 only uses k=5,10,15 (requested: {k})")
 
     samples = _load_samples(csv_path)
     subject_to_samples = _group_by_subject(samples)
@@ -229,8 +236,9 @@ def get_kfold_splits_with_val(csv_path, k=5, seed=42, val_frac=0.15):
                     remain.extend(chunk)
             remain_by_label[lab] = remain
 
-        # remain(=train+val 후보)에서 라벨별로 val_frac만큼 분리. fold마다 다른 시드로
-        # 섞어 fold 간 val 구성이 겹치지 않도록 함(재현성은 seed+fold_idx로 유지).
+        # Split off val_frac per label from `remain` (= train+val candidates). Shuffle with
+        # a different seed per fold so val composition doesn't overlap across folds
+        # (reproducibility is kept via seed+fold_idx).
         fold_rng = np.random.default_rng(seed * 1000 + fold_idx)
         train_subs, val_subs = [], []
         for lab, subs in remain_by_label.items():

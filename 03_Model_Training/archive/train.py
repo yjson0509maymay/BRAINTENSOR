@@ -1,37 +1,43 @@
 # -*- coding: utf-8 -*-
 """
-train.py - PPMI T2 MRI 논문 재현 전체 파이프라인 오케스트레이션
+train.py - Orchestrates the full PPMI T2 MRI paper-reproduction pipeline
 
-실행 순서 (Figure 1 전체 데이터 흐름 그대로):
-  1. 3D-CNN(Model-1) 학습 - Table 5 사양 (LR=0.001, Adam, Epoch=30, L2=0.0001)
-  2. 3D-ResNet(Model-2) 학습 - Table 5 사양 (LR=0.0001, Adam, Epoch=30, L2=0.0001)
-  3. 두 백본에서 특징 추출 (FV-3 = 3D-CNN의 FC-1+FC-2 concat, FC-4 = 3D-ResNet)
-  4. CCA 특징 융합 -> Model-3 (without optimization), Table 6 방식으로 5/10/15-fold 평가
-  5. WOA 특징 최적화 -> Model-4 (with optimization), Table 6 방식으로 5/10/15-fold 평가
-  6. 결과 보고서(Markdown) 생성
+Execution order (follows Figure 1's full data flow exactly):
+  1. Train 3D-CNN (Model-1) - Table 5 spec (LR=0.001, Adam, Epoch=30, L2=0.0001)
+  2. Train 3D-ResNet (Model-2) - Table 5 spec (LR=0.0001, Adam, Epoch=30, L2=0.0001)
+  3. Extract features from both backbones (FV-3 = 3D-CNN's FC-1+FC-2 concat, FC-4 = 3D-ResNet)
+  4. CCA feature fusion -> Model-3 (without optimization), 5/10/15-fold evaluation per Table 6
+  5. WOA feature optimization -> Model-4 (with optimization), 5/10/15-fold evaluation per Table 6
+  6. Generate a results report (Markdown)
 
-[실행 환경]
-- 실제 30-epoch 전체 학습은 RTX 4060 GPU 환경(사용자 로컬 PC)에서 실행하는 것을 전제로
-  작성되었습니다. GPU가 없는 환경에서는 --smoke_test 플래그로 5~10개 샘플, 1 epoch,
-  WOA population=3/iteration=2 등 초소형 설정으로 코드 정상 동작만 검증합니다.
-- --smoke_test 는 아키텍처 자체를 축소하지 않습니다(models.py 그대로 사용). 오직
-  데이터 개수/epoch/WOA 반복 횟수만 축소합니다.
+[Execution environment]
+- The actual full 30-epoch training run is written assuming an RTX 4060 GPU
+  environment (the user's local PC). In an environment without a GPU, the
+  --smoke_test flag only verifies the code runs correctly, using a tiny
+  setup (5-10 samples, 1 epoch, WOA population=3/iteration=2, etc.).
+- --smoke_test does not shrink the architecture itself (models.py is used
+  as-is). It only reduces the number of samples/epochs/WOA iterations.
 
-[2026-07-03 갱신: 논문 Table 3(Study 2, 3D-CNN ablation)에서 배치 크기가 실제로
-명시되어 있음을 확인함]
-- 3D-CNN(Model-1) 학습 배치: Table 3 Study 2의 최고 성능 구성인 Variant 3(Accuracy
-  93.41%)가 Batch size=64를 사용함이 확인되어, 유효 배치(effective batch)를 64로
-  맞춥니다. 다만 이 아키텍처는 56^3 입력에서 채널을 최대 1024까지 사용해 배치 64를
-  물리적으로 그대로 GPU에 올리면 활성화(activation) 메모리만 수십 GB가 필요할 수
-  있어(DEVIATIONS.md 참조), 물리 배치(--batch_size, 기본 8)로 실제 GPU에 로드하고
-  gradient accumulation(기본 8회 누적)으로 유효 배치 64를 재현합니다. 이는 논문과
-  수치적으로 동일한 그래디언트 업데이트를 만들어내는 표준 기법입니다.
-- 3D-ResNet(Model-2) 배치: Table 3은 3D-CNN 전용 ablation이라 3D-ResNet의 배치 크기는
-  여전히 논문에 명시되어 있지 않습니다. 기존 프로젝트 관행(두 백본에 동일 배치 파라미터
-  공유)을 유지해 3D-CNN과 동일한 유효 배치(64)를 적용합니다 - DEVIATIONS.md 참조.
-- Grid Search(Table 5 "Optimization method: Grid search") 자체의 재실행은 계산비용이
-  매우 크므로 수행하지 않고, 논문이 보고한 최종 채택 설정(Variant 3, Adam, LR 0.001/0.0001,
-  Epoch=30)을 직접 사용합니다. DEVIATIONS.md에 기록.
+[Update 2026-07-03: confirmed that the paper's Table 3 (Study 2, 3D-CNN
+ablation) does actually specify a batch size]
+- 3D-CNN (Model-1) training batch: confirmed that Variant 3 - the
+  best-performing configuration in Table 3 Study 2 (Accuracy 93.41%) - uses
+  Batch size=64, so the effective batch is matched to 64. However, since
+  this architecture uses up to 1024 channels on a 56^3 input, physically
+  loading a batch of 64 onto the GPU could require tens of GB of activation
+  memory alone (see DEVIATIONS.md); a physical batch (--batch_size, default
+  8) is loaded onto the GPU, and gradient accumulation (8 steps by default)
+  reproduces the effective batch of 64. This is a standard technique that
+  produces numerically identical gradient updates to the paper's batch of 64.
+- 3D-ResNet (Model-2) batch: since Table 3 is a 3D-CNN-only ablation, the
+  batch size for 3D-ResNet is still not specified in the paper. Following
+  this project's existing convention (sharing the same batch parameter
+  across both backbones), the same effective batch (64) as 3D-CNN is
+  applied - see DEVIATIONS.md.
+- Re-running the Grid Search itself (Table 5's "Optimization method: Grid
+  search") is not performed since it would be computationally very
+  expensive; the paper's reported final adopted settings (Variant 3, Adam,
+  LR 0.001/0.0001, Epoch=30) are used directly. Recorded in DEVIATIONS.md.
 """
 import argparse
 import os
@@ -43,11 +49,13 @@ import numpy as np
 import torch
 import torch.nn as nn
 
-# [v2 폴더 재구성] 이 파일은 03_Model_Training에 위치하며, 임포트 대상 모듈은
-# 02_Model_Definition(models.py), 04_Feature_Engineering(cca_feature_fusion.py,
-# woa_feature_selection.py), 05_Model_Evaluation(ml_classifiers_kfold_eval.py)에
-# 나뉘어 있습니다. 실행 단계별로 폴더를 분리한 결과이므로, 아래처럼 각 형제 폴더를
-# sys.path에 추가하여 임포트합니다(패키지화하지 않고 폴더 분리만 한 상태이기 때문).
+# [v2 folder reorganization] This file lives in 03_Model_Training, while the modules
+# it imports are split across 02_Model_Definition (models.py),
+# 04_Feature_Engineering (cca_feature_fusion.py, woa_feature_selection.py), and
+# 05_Model_Evaluation (ml_classifiers_kfold_eval.py). This is a result of
+# splitting folders by execution stage, so each sibling folder is added to
+# sys.path for import as below (since the folders were split without being
+# turned into an actual package).
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.dirname(_THIS_DIR)  # D:\Brain_Tensor
 for _rel in ["02_Model_Definition", "03_Model_Training",
@@ -66,15 +74,18 @@ from ml_classifiers_kfold_eval import get_classifiers, evaluate_classifier, kfol
 
 def train_backbone(model, train_loader, val_loader, device, epochs=30, lr=0.001,
                     weight_decay=0.0001, log_prefix="CNN", accum_steps=1):
-    """Table 5 사양: Adam, CrossEntropyLoss, L2 weight_decay, epoch 고정, scheduler 없음.
+    """Table 5 spec: Adam, CrossEntropyLoss, L2 weight_decay, fixed epoch count, no scheduler.
 
-    accum_steps: gradient accumulation 횟수. Table 3(Study 2, Variant 3)에서 3D-CNN의
-    유효 배치가 64로 확인되었으나, 이 아키텍처는 56^3 입력에서 채널을 최대 1024까지
-    쓰기 때문에 배치 64를 물리적으로 그대로 GPU에 올리면 활성화 메모리가 지나치게
-    커진다(DEVIATIONS.md 참조). 따라서 DataLoader의 물리 배치(--batch_size)는 작게
-    유지하고, accum_steps번 그래디언트를 누적한 뒤 한 번만 optimizer.step()을 호출해
-    "물리 배치 x accum_steps = 유효 배치 64"를 재현한다. 이는 논문의 배치 64와
-    수치적으로 동일한 그래디언트 업데이트를 만들어내는 표준 기법이다.
+    accum_steps: number of gradient accumulation steps. Table 3 (Study 2,
+    Variant 3) confirms 3D-CNN's effective batch is 64, but since this
+    architecture uses up to 1024 channels on a 56^3 input, physically
+    loading a batch of 64 onto the GPU would make the activation memory
+    excessively large (see DEVIATIONS.md). So the DataLoader's physical
+    batch (--batch_size) is kept small, gradients are accumulated over
+    accum_steps iterations, and optimizer.step() is called only once,
+    reproducing "physical batch x accum_steps = effective batch 64". This
+    is a standard technique that produces numerically identical gradient
+    updates to the paper's batch of 64.
     """
     model.to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
@@ -137,7 +148,7 @@ def run_pipeline(args):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Device: {device}")
 
-    # ---------- 1. 데이터 분할 (Table 5: 70% Train, 15%+15% Test/Val) ----------
+    # ---------- 1. Data split (Table 5: 70% Train, 15%+15% Test/Val) ----------
     train_samples, val_samples, test_samples = get_holdout_split(args.csv_path, seed=args.seed)
 
     exists = lambda s: os.path.exists(os.path.join(args.image_dir, f"{s['sample_id']}.nii.gz"))
@@ -150,7 +161,7 @@ def run_pipeline(args):
         train_samples = train_samples[:max(n - 2, 2)]
         val_samples = val_samples[:1] if val_samples else val_samples
         test_samples = test_samples[:1] if test_samples else test_samples
-        print(f"[SMOKE TEST] 샘플 수 축소: train={len(train_samples)}, val={len(val_samples)}, test={len(test_samples)}")
+        print(f"[SMOKE TEST] Reduced sample counts: train={len(train_samples)}, val={len(val_samples)}, test={len(test_samples)}")
 
     train_ds = PPMIT2Dataset(train_samples, args.image_dir,
                               transform=lambda x: augment_volume_3d(x, np.random.default_rng()))
@@ -164,29 +175,29 @@ def run_pipeline(args):
 
     epochs = 1 if args.smoke_test else args.epochs
 
-    # 유효 배치(effective batch) 재현: Table 3 Study2 Variant3 확인값(64)을
-    # 물리 배치(args.batch_size, GPU에 실제로 올라가는 크기) x accum_steps로 구성
+    # Reproduce the effective batch: Table 3 Study2 Variant3's confirmed value (64),
+    # composed of physical batch (args.batch_size, what actually loads onto the GPU) x accum_steps
     accum_steps = 1 if args.smoke_test else max(1, args.effective_batch_size // args.batch_size)
     if not args.smoke_test:
-        print(f"[배치 설정] 물리 배치={args.batch_size}, 누적 횟수={accum_steps}, "
-              f"유효 배치={args.batch_size * accum_steps} (논문 Table 3 Variant3 목표=64)")
+        print(f"[Batch config] physical batch={args.batch_size}, accumulation steps={accum_steps}, "
+              f"effective batch={args.batch_size * accum_steps} (paper Table 3 Variant3 target=64)")
 
-    # ---------- 2. 3D-CNN(Model-1) 학습 ----------
-    print("\n=== [1/5] 3D-CNN (Model-1) 학습 ===")
+    # ---------- 2. Train 3D-CNN (Model-1) ----------
+    print("\n=== [1/5] Training 3D-CNN (Model-1) ===")
     cnn = CNN3D(num_classes=3)
     cnn, cnn_history = train_backbone(cnn, train_loader, val_loader, device,
                                        epochs=epochs, lr=0.001, weight_decay=0.0001,
                                        log_prefix="3D-CNN", accum_steps=accum_steps)
 
-    # ---------- 3. 3D-ResNet(Model-2) 학습 ----------
-    print("\n=== [2/5] 3D-ResNet (Model-2) 학습 ===")
+    # ---------- 3. Train 3D-ResNet (Model-2) ----------
+    print("\n=== [2/5] Training 3D-ResNet (Model-2) ===")
     resnet = ResNet3D(num_classes=3)
     resnet, resnet_history = train_backbone(resnet, train_loader, val_loader, device,
                                              epochs=epochs, lr=0.0001, weight_decay=0.0001,
                                              log_prefix="3D-ResNet", accum_steps=accum_steps)
 
-    # ---------- 4. 특징 추출 ----------
-    print("\n=== [3/5] 특징 추출 (FV-3, FC-4) ===")
+    # ---------- 4. Feature extraction ----------
+    print("\n=== [3/5] Feature extraction (FV-3, FC-4) ===")
     full_loader = DataLoader(
         PPMIT2Dataset(train_samples + val_samples + test_samples, args.image_dir, transform=None),
         batch_size=min(batch_size, max(len(train_samples) + len(val_samples) + len(test_samples), 1)),
@@ -196,13 +207,13 @@ def run_pipeline(args):
     fc4, _, _ = extract_features(resnet, full_loader, device, "fc4")
     print(f"  FV-3 shape={fv3.shape}, FC-4 shape={fc4.shape}")
 
-    # ---------- 5. CCA 융합 -> Model-3 ----------
-    print("\n=== [4/5] CCA 특징 융합 (Model-3, without optimization) ===")
+    # ---------- 5. CCA fusion -> Model-3 ----------
+    print("\n=== [4/5] CCA feature fusion (Model-3, without optimization) ===")
     fused, cca = cca_fuse(fv3, fc4)
     print(f"  fused shape={fused.shape}")
 
-    # ---------- 6. WOA 특징 최적화 -> Model-4 ----------
-    print("\n=== [5/5] WOA 특징 최적화 (Model-4, with optimization) ===")
+    # ---------- 6. WOA feature optimization -> Model-4 ----------
+    print("\n=== [5/5] WOA feature optimization (Model-4, with optimization) ===")
     woa_pop = args.smoke_woa_pop if args.smoke_test else 100     # Table 7: Population Size=100
     woa_iter = args.smoke_woa_iter if args.smoke_test else 200   # Table 7: Number of iterations=200
     mask, best_fit, woa_history = binary_woa_feature_selection(
@@ -210,9 +221,9 @@ def run_pipeline(args):
         seed=args.seed, verbose=True,
     )
     optimized = fused[:, mask]
-    print(f"  선택된 특징: {mask.sum()}/{len(mask)}  best_fitness={best_fit:.4f}")
+    print(f"  Selected features: {mask.sum()}/{len(mask)}  best_fitness={best_fit:.4f}")
 
-    # ---------- 7. k-fold 평가 (Table 6: k=5,10,15) ----------
+    # ---------- 7. k-fold evaluation (Table 6: k=5,10,15) ----------
     results = {}
     if not args.smoke_test:
         from sklearn.model_selection import StratifiedKFold
@@ -240,19 +251,20 @@ def run_pipeline(args):
 
 
 def build_arg_parser():
-    p = argparse.ArgumentParser(description="PPMI T2 MRI 논문 재현 전체 파이프라인")
+    p = argparse.ArgumentParser(description="Full PPMI T2 MRI paper-reproduction pipeline")
     p.add_argument("--csv_path", type=str, default=r"d:\Brain_Tensor\01_Preprocessing\data_final_303.csv")
     p.add_argument("--image_dir", type=str, default=r"d:\Brain_Tensor\01_Preprocessing\전처리06_리사이즈_최종")
     p.add_argument("--epochs", type=int, default=30)         # Table 5
     p.add_argument("--batch_size", type=int, default=8,
-                   help="물리 배치 크기: GPU에 실제로 한 번에 올라가는 샘플 수. "
-                        "VRAM 제약에 맞춰 조정(예: 12GB급 GPU는 8 권장)")
+                   help="Physical batch size: number of samples actually loaded onto the "
+                        "GPU at once. Adjust to VRAM constraints (e.g. 8 is recommended for a 12GB-class GPU)")
     p.add_argument("--effective_batch_size", type=int, default=64,
-                   help="유효 배치 크기: Table 3 Study2 Variant3(3D-CNN 최고 성능 구성, "
-                        "Accuracy 93.41%%)에서 확인된 논문 채택값. batch_size보다 크면 "
-                        "gradient accumulation으로 재현(accum_steps = effective_batch_size // batch_size)")
+                   help="Effective batch size: the paper-adopted value confirmed from Table 3 "
+                        "Study2 Variant3 (3D-CNN's best-performing configuration, "
+                        "Accuracy 93.41%%). If larger than batch_size, reproduced via "
+                        "gradient accumulation (accum_steps = effective_batch_size // batch_size)")
     p.add_argument("--seed", type=int, default=42)
-    p.add_argument("--smoke_test", action="store_true", help="5~10개 샘플/1epoch로 코드 동작만 검증")
+    p.add_argument("--smoke_test", action="store_true", help="Only verify the code runs, using 5-10 samples/1 epoch")
     p.add_argument("--smoke_n", type=int, default=8)
     p.add_argument("--smoke_batch", type=int, default=2)
     p.add_argument("--smoke_woa_pop", type=int, default=3)
@@ -266,9 +278,9 @@ if __name__ == "__main__":
     result = run_pipeline(args)
     elapsed = time.time() - t0
     result["elapsed_sec"] = elapsed
-    print(f"\n총 소요 시간: {elapsed:.2f}s")
+    print(f"\nTotal elapsed time: {elapsed:.2f}s")
 
     out_path = "smoke_test_result.json" if args.smoke_test else "full_run_result.json"
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
-    print(f"결과 저장: {out_path}")
+    print(f"Result saved: {out_path}")

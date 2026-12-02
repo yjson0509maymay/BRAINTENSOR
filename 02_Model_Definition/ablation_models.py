@@ -1,89 +1,99 @@
 # -*- coding: utf-8 -*-
 """
-ablation_models.py - 논문 Ablation Study(Table 3, Study 1) 재현용 3D-CNN 변형 모델
+ablation_models.py - 3D-CNN ablation variants reproducing the paper's Ablation Study (Table 3, Study 1)
 
-근거: 주논문(Priyadharshini et al., 2024, Sci Rep) 본문 "Ablation study" 절(502~516행, pdftotext 추출 기준),
-07_Document/모델_아키텍처_분석.md Table 3 인용부.
+Source: the reference paper (Priyadharshini et al., 2024, Sci Rep), the
+"Ablation study" section of the text (lines 502-516 per pdftotext
+extraction); 07_Document/모델_아키텍처_분석.md, the Table 3 citation.
 
-논문은 최종 채택 모델(Variant 3, 24-layer, models.py의 CNN3D)에 도달하기까지
-4단계 ablation 실험을 수행했습니다. 본 파일은 그 중 Base/Variant1/Variant2를
-단계적으로 구현합니다(사용자 요청에 따라 Base부터 순서대로 작성).
-[2026-07-20: Variant1(CNN3D_Variant1, 9-layer), Variant2(CNN3D_Variant2, 17-layer) 구현 완료 - 아래 참조]
+The paper ran a 4-stage ablation study on the way to its finally adopted
+model (Variant 3, 24-layer, CNN3D in models.py). This file implements
+Base/Variant1/Variant2 of that study step by step (written in order starting
+from Base, per the user's request).
+[2026-07-20: Variant1 (CNN3D_Variant1, 9-layer) and Variant2 (CNN3D_Variant2,
+17-layer) implementation complete - see below]
 
-[논문 원문 그대로 인용 - Base 모델, Stage 1]
+[Quoted verbatim from the paper - Base model, Stage 1]
 "In stage 1, the base model was designed with 8 layers, starting with the input
 layer, followed by two 3D-convolutional (3D-conv) layers, an activation layer,
 a pooling layer, a Batch Normalization (BN) layer, a flattened layer, and a
 fully connected SoftMax layer, which resulted in a model accuracy of 82.02%."
 
-8-layer 구성 (원문 그대로):
+8-layer configuration (verbatim from the text):
   1. Input
   2-3. Conv3D x2
   4. Activation (ReLU)
   5. Pooling (MaxPool3D)
   6. BatchNorm3D
   7. Flatten
-  8. Fully Connected + SoftMax(classifier)
+  8. Fully Connected + SoftMax (classifier)
 
-[논문에 기재되지 않아 프로젝트에서 자체 결정한 값 - DEVIATIONS.md 반영 예정]
-- Conv 채널 폭(filter 수): 논문은 Base 모델의 채널 수를 명시하지 않음. 최종 채택
-  모델(Variant 3, models.py CNN3D)의 첫 conv 진행이 32->64->128이므로, 그 앞부분
-  2개 conv와 동일한 채널(32->64)을 사용해 변형 간 계열 일관성을 유지함.
-- Conv stride/padding: models.py와 동일하게 stride=1, padding=1(3x3x3 커널, SAME)
-  사용 - 공간 크기를 conv 전후로 보존하기 위함(Figure 2 해석과 동일 근거).
-- Pooling: kernel=2, stride=2 (56 -> 28). 논문 "pooling layer"는 종류(Max/Average)를
-  Table 3 Study 2에서 그리드 서치 대상으로 명시했을 뿐 Base 모델 자체의 선택은
-  기재하지 않음. 최종 채택 모델과 동일하게 MaxPool3d를 기본값으로 사용.
-- Flatten 이후 별도의 은닉 Dense(1000차원 FC-1/FC-2) 없이 곧바로 분류기로 연결.
-  논문이 "flattened layer, and a fully connected SoftMax layer"라고 명시해 은닉
-  Dense를 언급하지 않았으므로, 원문 그대로 Flatten -> Linear(num_classes) 구조로
-  구현함 (Variant 3의 FC-1/FC-2/2000차원 FV-3 구조는 이 Base 모델에는 해당 없음).
+[Values not specified in the paper - decided independently by this project; to be reflected in DEVIATIONS.md]
+- Conv channel width (number of filters): the paper doesn't specify the
+  channel counts for the Base model. Since the finally adopted model
+  (Variant 3, CNN3D in models.py) progresses 32->64->128 in its first convs,
+  the same channels (32->64) are used for the leading 2 convs here, to keep
+  the progression consistent across variants.
+- Conv stride/padding: same as models.py, stride=1, padding=1 (3x3x3 kernel,
+  SAME) - to preserve spatial size across the conv (the same rationale as
+  the Figure 2 interpretation).
+- Pooling: kernel=2, stride=2 (56 -> 28). The paper's "pooling layer" only
+  states the type (Max/Average) as a Table 3 Study 2 grid-search target, and
+  doesn't record the Base model's own choice. MaxPool3d is used as the
+  default, matching the finally adopted model.
+- No separate hidden Dense layer (the 1000-d FC-1/FC-2) after Flatten -
+  connects straight to the classifier. Since the paper states "flattened
+  layer, and a fully connected SoftMax layer" without mentioning a hidden
+  Dense layer, this is implemented literally as Flatten -> Linear(num_classes)
+  (Variant 3's FC-1/FC-2/2000-d FV-3 structure doesn't apply to this Base
+  model).
 """
 import torch
 import torch.nn as nn
 
 
 class CNN3D_Base(nn.Module):
-    """Ablation Study Stage 1 - Base 모델 (8-layer, 논문 보고 정확도 82.02%)
+    """Ablation Study Stage 1 - Base model (8-layer, paper-reported accuracy 82.02%)
 
-    구조: Conv3D(1->32) -> Conv3D(32->64) -> ReLU -> MaxPool3D(2) -> BatchNorm3D
+    Architecture: Conv3D(1->32) -> Conv3D(32->64) -> ReLU -> MaxPool3D(2) -> BatchNorm3D
           -> Flatten -> Linear(-> num_classes)
 
-    입력: (N, 1, 56, 56, 56)  (전처리06_리사이즈_최종 규격)
+    Input: (N, 1, 56, 56, 56) (the final resized 56^3 preprocessing spec)
     """
 
     def __init__(self, num_classes=3, in_channels=1, input_size=56):
         super().__init__()
         self.input_size = input_size
 
-        # 레이어 2-3: Conv3D x2 (채널 32 -> 64), 공간 크기 보존(stride=1, padding=1)
+        # Layers 2-3: Conv3D x2 (channels 32 -> 64), spatial size preserved (stride=1, padding=1)
         self.conv1 = nn.Conv3d(in_channels, 32, kernel_size=3, stride=1, padding=1)
         self.conv2 = nn.Conv3d(32, 64, kernel_size=3, stride=1, padding=1)
 
-        # 레이어 4: Activation (ReLU) - 두 conv 다음에 한 번만 적용
-        # (논문이 "two 3D-conv layers, an activation layer"로 단수 표기한 것을
-        #  그대로 따름 - conv1/conv2를 거친 뒤 activation을 1회 적용)
+        # Layer 4: Activation (ReLU) - applied once, after both convs
+        # (follows the paper's singular wording "two 3D-conv layers, an
+        #  activation layer" literally - activation is applied once after
+        #  conv1/conv2)
         self.relu = nn.ReLU(inplace=True)
 
-        # 레이어 5: Pooling
+        # Layer 5: Pooling
         self.pool = nn.MaxPool3d(kernel_size=2, stride=2)  # 56 -> 28
 
-        # 레이어 6: BatchNorm3D
+        # Layer 6: BatchNorm3D
         self.bn = nn.BatchNorm3d(64)
 
-        # 레이어 7: Flatten
+        # Layer 7: Flatten
         pooled_size = input_size // 2  # 56 -> 28
         self.flatten_dim = 64 * pooled_size * pooled_size * pooled_size  # 64*28*28*28 = 1,404,928
         self.flatten = nn.Flatten()
 
-        # 레이어 8: Fully Connected + SoftMax 분류기
-        # (SoftMax 자체는 nn.CrossEntropyLoss에 내장되어 있으므로 forward는 logits만 반환)
+        # Layer 8: Fully Connected + SoftMax classifier
+        # (SoftMax itself is built into nn.CrossEntropyLoss, so forward only returns logits)
         self.classifier = nn.Linear(self.flatten_dim, num_classes)
 
         self._init_weights()
 
     def _init_weights(self):
-        """He 초기화 (ReLU 계열 활성화에 적합) - models.py와 동일한 프로젝트 관행"""
+        """He initialization (suited to ReLU-family activations) - same project convention as models.py"""
         for m in self.modules():
             if isinstance(m, (nn.Conv3d, nn.Linear)):
                 nn.init.kaiming_normal_(m.weight, nonlinearity="relu")
@@ -102,87 +112,94 @@ class CNN3D_Base(nn.Module):
 
 
 class CNN3D_Variant1(nn.Module):
-    """Ablation Study Stage 2 - Variant 1 (9-layer, 논문 보고 정확도 85.75%)
+    """Ablation Study Stage 2 - Variant 1 (9-layer, paper-reported accuracy 85.75%)
 
-    [논문 원문 그대로 인용 - Variant 1, Stage 2]
+    [Quoted verbatim from the paper - Variant 1, Stage 2]
     "In stage 2, a slightly modified version of the original base model, variant
     1 architecture was designed with a 9-layer architecture, with an input layer,
     three 3D-conv layers, an activation layer, a pooling layer, BN layer, a
     flattened dense layer, and a SoftMax layer, achieving a model accuracy of
     85.75%."
 
-    9-layer 구성 (원문 그대로):
+    9-layer configuration (verbatim from the text):
       1. Input
-      2-4. Conv3D x3 (Base보다 conv 1개 더 있음 - 유일한 구조 차이)
+      2-4. Conv3D x3 (one more conv than Base - the only structural difference)
       5. Activation (ReLU)
       6. Pooling (MaxPool3D)
       7. BatchNorm3D
       8. Flatten
-      9. Fully Connected + SoftMax(classifier)
+      9. Fully Connected + SoftMax (classifier)
 
-    Base와의 구조적 차이(Study1)는 conv 레이어 개수(2->3)뿐 - Table 3 Study 1 표
-    (Conv layer 수만 2->3으로 변화, Pooling layer 수는 1로 동일)와 정확히 일치.
+    The only structural difference from Base (Study 1) is the number of conv
+    layers (2->3) - exactly matching the Table 3 Study 1 table (only the conv
+    layer count changes, 2->3; the pooling layer count stays at 1).
 
-    [2026-07-20 갱신: Table 3 Study 2 표에서 Variant1 열의 체크 표시를 직접(육안)
-    확인한 결과 - Base와 다른 조합이 채택돼 있었음이 확인됨. 기존엔 Base와 동일
-    조합(Pooling=Max, Flatten=Flatten, Batch=32, LR=0.01)으로 잠정 가정하고
-    있었으나 전부 오판이었음 - 아래 값으로 정정]
-    - **Pooling = Average** (Base는 Max) -> AvgPool3d로 변경
-    - **Flatten = Global max** (Base는 Flatten) -> 이 값은 단순 하이퍼파라미터가
-      아니라 구조 자체가 바뀜: conv 결과를 통째로 펼치는 대신, 채널별로 공간
-      전체에서 최댓값 하나만 남기는 Global Max Pooling(AdaptiveMaxPool3d(1))을
-      적용 -> classifier 입력이 2,809,856(128*28^3) 대신 **128**(채널 수)로 줄어듦.
-      이전 버전은 classifier가 모델 파라미터의 98.7%를 차지해 학습 불안정성
-      (클래스 붕괴)의 핵심 원인이었는데, Global max를 쓰면 classifier가
-      128->3(387개 파라미터)로 작아져 이 문제 자체가 원천적으로 다를 수 있음
-      (03_Model_Training/devnotes/클래스_붕괴_분석_및_대응.md 참조 - 그 분석은 이 잘못된
-      구조를 대상으로 한 것이었음)
-    - Activation = ReLU(Base와 동일), Batch size = **64**(Base는 32),
-      Learning rate = **0.001**(Base는 0.01) - train_ablation.py의 하이퍼파라미터
-      비교표에도 반영됨
+    [2026-07-20 update: directly (visually) checked the checkmarks in the
+    Variant1 column of the Table 3 Study 2 table - confirmed that a different
+    combination from Base was actually adopted. It had previously been
+    tentatively assumed to match Base's combination (Pooling=Max,
+    Flatten=Flatten, Batch=32, LR=0.01), but that was entirely a
+    misjudgment - corrected to the values below]
+    - **Pooling = Average** (Base is Max) -> changed to AvgPool3d
+    - **Flatten = Global max** (Base is Flatten) -> this isn't a simple
+      hyperparameter, it changes the architecture itself: instead of
+      flattening the entire conv output, Global Max Pooling
+      (AdaptiveMaxPool3d(1)) keeps only a single max value per channel across
+      all of space -> the classifier's input shrinks from 2,809,856
+      (128*28^3) to just **128** (the channel count). In the previous
+      (incorrect) version, the classifier held 98.7% of the model's
+      parameters, which was the core cause of training instability (class
+      collapse); with Global max, the classifier shrinks to 128->3 (387
+      parameters), which may fundamentally change that problem
+      (see 03_Model_Training/devnotes/클래스_붕괴_분석_및_대응.md - that
+      analysis was done against this incorrect architecture)
+    - Activation = ReLU (same as Base), Batch size = **64** (Base is 32),
+      Learning rate = **0.001** (Base is 0.01) - also reflected in
+      train_ablation.py's hyperparameter comparison table
 
-    [논문에 기재되지 않아 프로젝트에서 자체 결정한 값]
-    - Conv 채널 폭: Base(32->64)에 이어 세 번째 conv를 64->128로 확장 - 최종 채택
-      모델(Variant 3, models.py CNN3D)의 32->64->128 진행과 일치시켜 계열 일관성 유지
-      (Base의 32->64 결정과 동일한 근거)
-    - Conv stride/padding 등 나머지 자체 결정 사항은 Base와 동일 근거 적용(위
-      CNN3D_Base docstring 참조)
+    [Values not specified in the paper - decided independently by this project]
+    - Conv channel width: following Base's 32->64, the third conv extends it
+      to 64->128 - kept consistent with the finally adopted model's
+      (Variant 3, CNN3D in models.py) 32->64->128 progression (the same
+      rationale as Base's 32->64 decision)
+    - Conv stride/padding and the rest of the independent decisions apply the
+      same rationale as Base (see the CNN3D_Base docstring above)
 
-    입력: (N, 1, 56, 56, 56)
+    Input: (N, 1, 56, 56, 56)
     """
 
     def __init__(self, num_classes=3, in_channels=1, input_size=56):
         super().__init__()
         self.input_size = input_size
 
-        # 레이어 2-4: Conv3D x3 (채널 32 -> 64 -> 128), 공간 크기 보존(stride=1, padding=1)
+        # Layers 2-4: Conv3D x3 (channels 32 -> 64 -> 128), spatial size preserved (stride=1, padding=1)
         self.conv1 = nn.Conv3d(in_channels, 32, kernel_size=3, stride=1, padding=1)
         self.conv2 = nn.Conv3d(32, 64, kernel_size=3, stride=1, padding=1)
         self.conv3 = nn.Conv3d(64, 128, kernel_size=3, stride=1, padding=1)
 
-        # 레이어 5: Activation (ReLU) - Base와 동일하게 conv 3개 다음 1회 적용
-        # (논문이 "three 3D-conv layers, an activation layer"로 단수 표기)
+        # Layer 5: Activation (ReLU) - applied once after all 3 convs, same as Base
+        # (the paper's singular wording "three 3D-conv layers, an activation layer")
         self.relu = nn.ReLU(inplace=True)
 
-        # 레이어 6: Pooling - Table3 Study2 Variant1 열 확인 결과 Average(Base는 Max)
+        # Layer 6: Pooling - confirmed Average from the Table3 Study2 Variant1 column (Base is Max)
         self.pool = nn.AvgPool3d(kernel_size=2, stride=2)  # 56 -> 28
 
-        # 레이어 7: BatchNorm3D
+        # Layer 7: BatchNorm3D
         self.bn = nn.BatchNorm3d(128)
 
-        # 레이어 8: Flatten -> Table3 Study2 Variant1 열 확인 결과 Global max
-        # (단순 Flatten이 아니라 채널별 전역 최댓값 - classifier 입력이 128차원으로 축소)
+        # Layer 8: Flatten -> confirmed Global max from the Table3 Study2 Variant1 column
+        # (not a plain Flatten - a per-channel global max, shrinking the classifier input to 128-d)
         self.global_max_pool = nn.AdaptiveMaxPool3d(1)
         self.flatten = nn.Flatten()
-        self.flatten_dim = 128  # Global max pooling 이후 채널 수만 남음(공간 정보는 소거)
+        self.flatten_dim = 128  # only the channel count remains after global max pooling (spatial info is discarded)
 
-        # 레이어 9: Fully Connected + SoftMax 분류기
+        # Layer 9: Fully Connected + SoftMax classifier
         self.classifier = nn.Linear(self.flatten_dim, num_classes)
 
         self._init_weights()
 
     def _init_weights(self):
-        """He 초기화 (ReLU 계열 활성화에 적합) - CNN3D_Base와 동일한 프로젝트 관행"""
+        """He initialization (suited to ReLU-family activations) - same project convention as CNN3D_Base"""
         for m in self.modules():
             if isinstance(m, (nn.Conv3d, nn.Linear)):
                 nn.init.kaiming_normal_(m.weight, nonlinearity="relu")
@@ -203,24 +220,30 @@ class CNN3D_Variant1(nn.Module):
 
 
 class CNN3D_Variant1_Untuned(nn.Module):
-    """Ablation Study Stage 2 - Variant 1의 "튜닝 전"(Study 1) 버전.
+    """Ablation Study Stage 2 - the "pre-tuning" (Study 1) version of Variant 1.
 
-    [2026-07-21 신설 배경] 논문 Table 3는 Study1(구조 탐색, 하이퍼파라미터 미기재)과
-    Study2(구조 고정 후 하이퍼파라미터 그리드서치)를 구분해서 보고함. 우리도 이 구분을
-    재현하기 위해, "튜닝 전" 실험은 Base/Variant1/Variant2/Variant3 전부 공통 기본
-    하이퍼파라미터(Pooling=Max, Flatten=Flatten, Batch=64, LR=0.01, Adam, ReLU)로
-    통일해서 돌리기로 함(사용자 결정 - 논문이 Study1 하이퍼파라미터를 명시하지 않아
-    자체 결정한 값). Base와 Variant2는 마침 이 공통값이 Study2 확정값과 동일해서
-    별도 클래스가 필요 없지만, Variant1은 Study2에서 Average pooling + Global max
-    로 바뀌므로 구조가 실제로 달라짐 - 그래서 이 클래스를 별도로 둠.
+    [2026-07-21 background for adding this] The paper's Table 3 reports Study 1
+    (architecture search, hyperparameters unspecified) and Study 2
+    (hyperparameter grid search after the architecture is fixed) separately.
+    To reproduce that distinction, the "pre-tuning" experiments for
+    Base/Variant1/Variant2/Variant3 are all run with the same common default
+    hyperparameters (Pooling=Max, Flatten=Flatten, Batch=64, LR=0.01, Adam,
+    ReLU) - a decision made by the project, since the paper doesn't specify
+    Study 1 hyperparameters. For Base and Variant2, this common default
+    happens to match their Study 2 confirmed values, so they don't need a
+    separate class; but Variant1 changes to Average pooling + Global max in
+    Study 2, so its architecture is actually different - hence this separate
+    class.
 
-    conv 레이어 구성(3개, 채널 32->64->128)과 activation 해석(단수, conv 3개 후
-    1회)은 CNN3D_Variant1과 동일 - 오직 Pooling(Average->Max)과 Flatten(Global
-    max->일반 Flatten)만 다름. 이 차이 때문에 classifier 입력이 128(Global max)
-    대신 2,809,856(128*28^3, 일반 Flatten)으로 커짐 - CNN3D_Variant1의 "정정 전"
-    구현과 사실상 동일한 구조.
+    The conv layer configuration (3 convs, channels 32->64->128) and the
+    activation interpretation (singular, once after the 3 convs) are the same
+    as CNN3D_Variant1 - the only differences are Pooling (Average->Max) and
+    Flatten (Global max->plain Flatten). Because of this, the classifier's
+    input grows from 128 (Global max) to 2,809,856 (128*28^3, plain Flatten) -
+    effectively the same architecture as CNN3D_Variant1's "pre-correction"
+    implementation.
 
-    입력: (N, 1, 56, 56, 56)
+    Input: (N, 1, 56, 56, 56)
     """
 
     def __init__(self, num_classes=3, in_channels=1, input_size=56):
@@ -231,12 +254,12 @@ class CNN3D_Variant1_Untuned(nn.Module):
         self.conv2 = nn.Conv3d(32, 64, kernel_size=3, stride=1, padding=1)
         self.conv3 = nn.Conv3d(64, 128, kernel_size=3, stride=1, padding=1)
         self.relu = nn.ReLU(inplace=True)
-        self.pool = nn.MaxPool3d(kernel_size=2, stride=2)  # 56 -> 28 (공통 기본값: Max)
+        self.pool = nn.MaxPool3d(kernel_size=2, stride=2)  # 56 -> 28 (common default: Max)
         self.bn = nn.BatchNorm3d(128)
 
         pooled_size = input_size // 2
         self.flatten_dim = 128 * pooled_size * pooled_size * pooled_size  # 128*28^3 = 2,809,856
-        self.flatten = nn.Flatten()  # 공통 기본값: 일반 Flatten(Global max 아님)
+        self.flatten = nn.Flatten()  # common default: plain Flatten (not Global max)
         self.classifier = nn.Linear(self.flatten_dim, num_classes)
 
         self._init_weights()
@@ -261,70 +284,77 @@ class CNN3D_Variant1_Untuned(nn.Module):
 
 
 class CNN3D_Variant2(nn.Module):
-    """Ablation Study Stage 3 - Variant 2 (17-layer, 논문 보고 정확도 88.76%)
+    """Ablation Study Stage 3 - Variant 2 (17-layer, paper-reported accuracy 88.76%)
 
-    [논문 원문 그대로 인용 - Variant 2, Stage 3]
+    [Quoted verbatim from the paper - Variant 2, Stage 3]
     "In stage -3, Variant 2 was designed with a 17-layer architecture, including
     an input layer, two 3D-conv layers, activation layers, a pooling layer, a BN
     layer, three 3D-conv layers, activation layers, a pooling layer, a BN layer,
     a flatten dense layer, and a SoftMax layer, achieving an accuracy of 88.76%."
 
-    [2026-07-20 구조 해석 근거] Base/Variant1은 "an activation layer"(단수)라고
-    썼지만 Variant2부터는 "activation layer**s**"(복수)로 바뀜. 레이어 수를 직접
-    맞춰본 결과:
-      - 단수 해석(블록당 activation 1개, Base/Variant1 방식) -> 14층, 17층과 불일치
-      - **복수 해석(conv마다 activation 1개, 표준 conv-ReLU-conv-ReLU 패턴)**
-        -> 1(input) + [2conv+2act+1pool+1BN=6] + [3conv+3act+1pool+1BN=8]
-           + 1(flatten) + 1(softmax) = **정확히 17** (일치)
-    복수 해석이 논문이 명시한 17층과 정확히 일치하므로 이를 채택. 즉 Variant2부터는
-    "conv 블록마다 conv 다음에 매번 ReLU를 적용"하는 표준 방식으로 구조가 전환됨
-    (참고: 같은 방식으로 Variant3, 24층도 계산하면 23층이 나와 1층 차이가 남 -
-    주논문 자체의 또 다른 내부 불일치로 판단, DEVIATIONS.md에 기재된 다른
-    수치 불일치들과 같은 성격. Variant2 채택 근거와는 무관).
+    [2026-07-20 rationale for the architecture interpretation] Base/Variant1
+    wrote "an activation layer" (singular), but starting from Variant2 this
+    changes to "activation layer**s**" (plural). Checking the layer counts
+    directly:
+      - Singular interpretation (1 activation per block, the Base/Variant1
+        way) -> gives 14 layers, doesn't match 17
+      - **Plural interpretation (1 activation per conv, the standard
+        conv-ReLU-conv-ReLU pattern)** -> 1(input) +
+        [2conv+2act+1pool+1BN=6] + [3conv+3act+1pool+1BN=8] + 1(flatten) +
+        1(softmax) = **exactly 17** (matches)
+    The plural interpretation exactly matches the 17 layers the paper states,
+    so it's adopted. That is, starting from Variant2, the architecture
+    switches to the standard practice of "applying ReLU after every single
+    conv in a block" (note: computing Variant3's 24 layers the same way
+    gives 23, a 1-layer discrepancy - judged to be yet another internal
+    inconsistency in the paper itself, of the same nature as the other
+    numeric inconsistencies recorded in DEVIATIONS.md; unrelated to the basis
+    for adopting Variant2's interpretation).
 
-    17-layer 구성:
+    17-layer configuration:
       1. Input
-      2-3. Conv3D x2 (블록1, 채널 1->32->64)
-      4-5. Activation x2 (conv마다 1개씩)
+      2-3. Conv3D x2 (Block 1, channels 1->32->64)
+      4-5. Activation x2 (one per conv)
       6. Pooling (MaxPool3D)
       7. BatchNorm3D
-      8-10. Conv3D x3 (블록2, 채널 64->128->256->512)
-      11-13. Activation x3 (conv마다 1개씩)
+      8-10. Conv3D x3 (Block 2, channels 64->128->256->512)
+      11-13. Activation x3 (one per conv)
       14. Pooling (MaxPool3D)
       15. BatchNorm3D
       16. Flatten
-      17. Fully Connected + SoftMax(classifier)
+      17. Fully Connected + SoftMax (classifier)
 
-    [논문에 기재되지 않아 프로젝트에서 자체 결정한 값]
-    - Conv 채널 폭: 최종 채택 모델(Variant 3, models.py CNN3D)의 채널 진행
-      32->64->128->256->512->...를 그대로 이어감(Base/Variant1과 동일한 근거) -
-      블록1(conv 2개)은 Base와 동일한 32->64, 블록2(conv 3개)는 이어서 128->256->512
-    - Pooling: 블록마다 kernel=2, stride=2 (56->28->14) - Base/Variant1과 동일 근거
-    - Conv stride/padding, Flatten 이후 은닉 Dense 없음 등 나머지는 Base와 동일 근거
+    [Values not specified in the paper - decided independently by this project]
+    - Conv channel width: continues the finally adopted model's (Variant 3,
+      CNN3D in models.py) channel progression 32->64->128->256->512->...
+      (the same rationale as Base/Variant1) - Block 1 (2 convs) uses the same
+      32->64 as Base, Block 2 (3 convs) continues with 128->256->512
+    - Pooling: kernel=2, stride=2 per block (56->28->14) - same rationale as Base/Variant1
+    - Conv stride/padding, no hidden Dense after Flatten, etc. follow the same rationale as Base
 
-    입력: (N, 1, 56, 56, 56)
+    Input: (N, 1, 56, 56, 56)
     """
 
     def __init__(self, num_classes=3, in_channels=1, input_size=56):
         super().__init__()
         self.input_size = input_size
 
-        # 블록 1: Conv3D x2 (채널 1 -> 32 -> 64), conv마다 ReLU
+        # Block 1: Conv3D x2 (channels 1 -> 32 -> 64), ReLU after each conv
         self.conv1 = nn.Conv3d(in_channels, 32, kernel_size=3, stride=1, padding=1)
         self.conv2 = nn.Conv3d(32, 64, kernel_size=3, stride=1, padding=1)
         self.pool1 = nn.MaxPool3d(kernel_size=2, stride=2)  # 56 -> 28
         self.bn1 = nn.BatchNorm3d(64)
 
-        # 블록 2: Conv3D x3 (채널 64 -> 128 -> 256 -> 512), conv마다 ReLU
+        # Block 2: Conv3D x3 (channels 64 -> 128 -> 256 -> 512), ReLU after each conv
         self.conv3 = nn.Conv3d(64, 128, kernel_size=3, stride=1, padding=1)
         self.conv4 = nn.Conv3d(128, 256, kernel_size=3, stride=1, padding=1)
         self.conv5 = nn.Conv3d(256, 512, kernel_size=3, stride=1, padding=1)
         self.pool2 = nn.MaxPool3d(kernel_size=2, stride=2)  # 28 -> 14
         self.bn2 = nn.BatchNorm3d(512)
 
-        self.relu = nn.ReLU(inplace=True)  # 파라미터 없는 stateless 모듈 - 재사용해도 동작 동일
+        self.relu = nn.ReLU(inplace=True)  # stateless module with no parameters - reusing it is fine
 
-        pooled_size = input_size // 4  # 56 -> 28 -> 14 (풀링 2회)
+        pooled_size = input_size // 4  # 56 -> 28 -> 14 (pooled twice)
         self.flatten_dim = 512 * pooled_size * pooled_size * pooled_size  # 512*14*14*14 = 1,404,928
         self.flatten = nn.Flatten()
         self.classifier = nn.Linear(self.flatten_dim, num_classes)
@@ -332,7 +362,7 @@ class CNN3D_Variant2(nn.Module):
         self._init_weights()
 
     def _init_weights(self):
-        """He 초기화 (ReLU 계열 활성화에 적합) - CNN3D_Base와 동일한 프로젝트 관행"""
+        """He initialization (suited to ReLU-family activations) - same project convention as CNN3D_Base"""
         for m in self.modules():
             if isinstance(m, (nn.Conv3d, nn.Linear)):
                 nn.init.kaiming_normal_(m.weight, nonlinearity="relu")
@@ -357,76 +387,86 @@ class CNN3D_Variant2(nn.Module):
 
 
 class CNN3D_Variant3(nn.Module):
-    """Ablation Study Stage 4 - Variant 3 (24-layer, 논문 보고 정확도 89.43%/93.41%)
+    """Ablation Study Stage 4 - Variant 3 (24-layer, paper-reported accuracy 89.43%/93.41%)
 
-    [논문 원문 그대로 인용 - Variant 3, Stage 4]
+    [Quoted verbatim from the paper - Variant 3, Stage 4]
     "Variant 3 comprises a 24-layer architecture, starting with an input layer, two
     3D-conv layers, activation layers, a pooling layer, a BN layer, three 3D-conv
     layers, activation layers, a pooling layer, BN layer, two 3D-conv layers,
     activation layers, a pooling layer, a BN layer, and finally a flatten dense
     layer followed by a SoftMax layer, achieving the highest accuracy of 89.43%."
 
-    [2026-07-24 재확정 - "input layer"와 "two/three/two 3D-conv layers"는 별개 항목]
-    원문을 다시 쪼개보면 "an input layer"와 "two 3D-conv layers"가 콤마로 분리된
-    별개 절임 - input layer 자체가 conv 1개(1->32)이고, 뒤따르는 "two/three/two"는
-    **input을 제외한** 추가 conv 개수. 이렇게 셀 때만 아래 두 가지가 모두 정확히
-    맞아떨어짐:
+    [2026-07-24 re-confirmed - "input layer" and "two/three/two 3D-conv
+    layers" are separate items]
+    Re-parsing the text: "an input layer" and "two 3D-conv layers" are
+    separate clauses split by a comma - the input layer itself is 1 conv
+    (1->32), and the following "two/three/two" is the count of *additional*
+    convs **excluding the input**. Only when counted this way do both of the
+    following line up exactly:
 
-    1) conv 개수: input(1개, 1->32) + 블록1 "two"(2개, 32->64->128) + 블록2
-       "three"(3개, 128->256->512->1024) + 블록3 "two"(2개, 1024->512->256)
-       = 실제 conv 총 8개, Table3 Study1의 "two/three/two"(=7, input 제외)와
-       정확히 일치. 실제 conv 8개는 Figure2 다이어그램의 필터 수 나열
-       (32,64,128,256,512,1024,512,256 - 8개)과도 정확히 일치함.
-    2) 총 레이어 24: input(1) + [블록1: conv2+활성화2+pool1+BN1=6] +
-       [블록2: conv3+활성화3+pool1+BN1=8] + [블록3: conv2+활성화2+pool1+BN1=6] +
-       FC-1(1) + FC-2(1) + SoftMax(1) = 1+6+8+6+1+1+1 = **정확히 24**.
-       단, input layer(conv1) 자체에는 활성화를 적용하지 않음(Figure2의 Input
-       Layer 박스에는 "+ReLU" 표기가 없고 Conv3D-1/2 박스에만 있음 - 이 조건이
-       빠지면 25가 돼서 24와 안 맞음).
+    1) Conv count: input (1, 1->32) + Block 1 "two" (2, 32->64->128) + Block 2
+       "three" (3, 128->256->512->1024) + Block 3 "two" (2, 1024->512->256)
+       = 8 actual convs total, exactly matching Table 3 Study 1's
+       "two/three/two" (=7, excluding input). The 8 actual convs also exactly
+       match the Figure 2 diagram's list of filter counts
+       (32,64,128,256,512,1024,512,256 - 8 values).
+    2) Total of 24 layers: input(1) + [Block 1: 2 conv + 2 activation +
+       1 pool + 1 BN = 6] + [Block 2: 3 conv + 3 activation + 1 pool + 1 BN = 8]
+       + [Block 3: 2 conv + 2 activation + 1 pool + 1 BN = 6] + FC-1(1) +
+       FC-2(1) + SoftMax(1) = 1+6+8+6+1+1+1 = **exactly 24**.
+       Note: no activation is applied to the input layer (conv1) itself
+       (Figure 2's Input Layer box has no "+ReLU" label, only the
+       Conv3D-1/2 boxes do - without this condition the total becomes 25,
+       which doesn't match 24).
 
-    [2026-07-23~24 판단 변경 이력] 이전 버전(~2026-07-23)은 "input layer"를
-    비계산적 개념 항목으로 보고 conv1을 "두 개의 3D-conv layer" 중 첫 번째로
-    셌음(블록1=conv1,conv2 2개, 채널 32->64에서 멈춤, 블록3=512->256->128).
-    이 경우도 conv 총 7개(2+3+2)로 "two/three/two"와 표면적으로는 맞았으나,
-    Figure2 다이어그램의 채널 진행(32-64-128-256-512-1024-512-256, 8개 필터
-    값)과는 안 맞았음(7개 conv로는 8개 채널값을 다 못 담음). "input layer"를
-    별개 conv로 분리하는 이번 해석이 원문 문장 구조(콤마로 구분된 병렬절)에도
-    더 부합하고 Figure2 채널 수와도 완전히 일치하므로 이 해석으로 교체함.
-    (사용자가 C:\\Users\\user\\Downloads\\ablation_models (1).py로 제공, 2026-07-24)
+    [2026-07-23~24 history of this judgment call] The previous version
+    (up to 2026-07-23) treated "input layer" as a non-computational, purely
+    conceptual item, and counted conv1 as the first of the "two 3D-conv
+    layers" (Block 1 = conv1,conv2, 2 convs, stopping at channel 32->64,
+    Block 3 = 512->256->128). That version also superficially matched
+    "two/three/two" with 7 total convs (2+3+2), but didn't match the Figure 2
+    diagram's channel progression (32-64-128-256-512-1024-512-256, 8 filter
+    values) - 7 convs can't hold 8 channel values. This interpretation, which
+    splits out "input layer" as its own separate conv, both better fits the
+    text's sentence structure (parallel clauses separated by commas) and
+    fully matches Figure 2's channel count, so it replaces the previous one.
+    (provided by the user as C:\\Users\\user\\Downloads\\ablation_models (1).py, 2026-07-24)
 
-    [남은 비일관성] CNN3D_Base/Variant1/Variant2는 아직 이전 관례(input=conv1
-    자체, 별도 분리 안 함)를 씀 - 통일 여부는 추후 결정.
+    [Remaining inconsistency] CNN3D_Base/Variant1/Variant2 still use the
+    previous convention (input = conv1 itself, not split out separately) -
+    whether to unify this is left for a later decision.
 
-    [Table 3 Study 2 그리드서치 확정 하이퍼파라미터 - 논문 표 육안 확인]
-    Pooling=Average, Activation=ReLU, Batch size=32(Base/V1/V2는 64), Flatten=Global
-    max, Optimizer=Adam, Learning rate=0.001, Epoch=30
-    (정확도 93.41%, Precision 95.76%, Recall 88.98%, F1 91.68%)
+    [Table 3 Study 2 grid-search-confirmed hyperparameters - visually verified from the paper's table]
+    Pooling=Average, Activation=ReLU, Batch size=32 (Base/V1/V2 use 64),
+    Flatten=Global max, Optimizer=Adam, Learning rate=0.001, Epoch=30
+    (Accuracy 93.41%, Precision 95.76%, Recall 88.98%, F1 91.68%)
 
-    ⚠️ 2026-07-24 구조 변경으로 이전 체크포인트(채널 최대 512, gmp_dim=128)와
-    shape이 달라짐 - 기존 체크포인트 재사용 불가, 재학습 필요.
+    Warning: the 2026-07-24 architecture change makes the shape incompatible
+    with the previous checkpoint (max channel 512, gmp_dim=128) - that
+    checkpoint can't be reused, retraining is required.
 
-    입력: (N, 1, 56, 56, 56)
+    Input: (N, 1, 56, 56, 56)
     """
 
     def __init__(self, num_classes=3, in_channels=1, input_size=56):
         super().__init__()
         self.input_size = input_size
 
-        # Input Layer(1->32) + 블록 1: Conv3D x2(32->64->128), Figure2 Input+Conv3D-1,2와 일치
-        self.conv1 = nn.Conv3d(in_channels, 32, kernel_size=3, stride=1, padding=1)   # Input Layer(활성화 없음)
+        # Input Layer(1->32) + Block 1: Conv3D x2(32->64->128), matches Figure2 Input+Conv3D-1,2
+        self.conv1 = nn.Conv3d(in_channels, 32, kernel_size=3, stride=1, padding=1)   # Input Layer (no activation)
         self.conv2 = nn.Conv3d(32, 64, kernel_size=3, stride=1, padding=1)
         self.conv2b = nn.Conv3d(64, 128, kernel_size=3, stride=1, padding=1)
         self.pool1 = nn.AvgPool3d(kernel_size=2, stride=2)  # 56 -> 28 (Study2: Average)
         self.bn1 = nn.BatchNorm3d(128)
 
-        # 블록 2: Conv3D x3 (채널 128 -> 256 -> 512 -> 1024), Figure2 Conv3D-3,4,5와 일치
+        # Block 2: Conv3D x3 (channels 128 -> 256 -> 512 -> 1024), matches Figure2 Conv3D-3,4,5
         self.conv3 = nn.Conv3d(128, 256, kernel_size=3, stride=1, padding=1)
         self.conv4 = nn.Conv3d(256, 512, kernel_size=3, stride=1, padding=1)
         self.conv5 = nn.Conv3d(512, 1024, kernel_size=3, stride=1, padding=1)
         self.pool2 = nn.AvgPool3d(kernel_size=2, stride=2)  # 28 -> 14
         self.bn2 = nn.BatchNorm3d(1024)
 
-        # 블록 3: Conv3D x2 (채널 1024 -> 512 -> 256), Figure2 Conv3D-6,7과 일치
+        # Block 3: Conv3D x2 (channels 1024 -> 512 -> 256), matches Figure2 Conv3D-6,7
         self.conv6 = nn.Conv3d(1024, 512, kernel_size=3, stride=1, padding=1)
         self.conv7 = nn.Conv3d(512, 256, kernel_size=3, stride=1, padding=1)
         self.pool3 = nn.AvgPool3d(kernel_size=2, stride=2)  # 14 -> 7
@@ -434,12 +474,12 @@ class CNN3D_Variant3(nn.Module):
 
         self.relu = nn.ReLU(inplace=True)
 
-        # Flatten -> Study2 확정값(Global max)에 따라 AdaptiveMaxPool3d(1) 사용
+        # Flatten -> uses AdaptiveMaxPool3d(1) per the Study2-confirmed value (Global max)
         self.global_max_pool = nn.AdaptiveMaxPool3d(1)
         self.flatten = nn.Flatten()
-        self.gmp_dim = 256  # 블록3 최종 채널 수(256)만 남음
+        self.gmp_dim = 256  # only Block 3's final channel count (256) remains
 
-        # FC-1, FC-2(각 1000) 병렬 -> concat(2000) -> SoftMax 분류기 (다이어그램 그대로)
+        # FC-1, FC-2 (1000 each) in parallel -> concat (2000) -> SoftMax classifier (exactly as diagrammed)
         self.fc1 = nn.Linear(self.gmp_dim, 1000)
         self.fc2 = nn.Linear(self.gmp_dim, 1000)
         self.classifier = nn.Linear(2000, num_classes)
@@ -447,7 +487,7 @@ class CNN3D_Variant3(nn.Module):
         self._init_weights()
 
     def _init_weights(self):
-        """He 초기화 (ReLU 계열 활성화에 적합) - CNN3D_Base와 동일한 프로젝트 관행"""
+        """He initialization (suited to ReLU-family activations) - same project convention as CNN3D_Base"""
         for m in self.modules():
             if isinstance(m, (nn.Conv3d, nn.Linear)):
                 nn.init.kaiming_normal_(m.weight, nonlinearity="relu")
@@ -455,13 +495,15 @@ class CNN3D_Variant3(nn.Module):
                     nn.init.zeros_(m.bias)
 
     def forward(self, x, return_features=False):
-        """[2026-07-24 추가] return_features=True로 호출하면 (logits, {"fc1":...,
-        "fc2":..., "fv3":...})를 반환 - models.py의 CNN3D/ResNet3D와 동일한 관례.
-        04_Feature_Engineering/extract_features.py가 CCA용 FC-1/FC-2를 뽑을 때 이
-        경로를 그대로 재사용하도록 통일함(이전엔 forward를 별도로 통째로 다시
-        구현해서 썼는데, 같은 로직이 두 곳에 중복돼 있었음 - 이제 여기 하나로 합침).
+        """[2026-07-24 added] Calling with return_features=True returns
+        (logits, {"fc1":..., "fc2":..., "fv3":...}) - the same convention as
+        CNN3D/ResNet3D in models.py. This lets
+        04_Feature_Engineering/extract_features.py reuse this same code path
+        when extracting FC-1/FC-2 for CCA (previously it reimplemented a
+        whole separate forward pass, duplicating the same logic in two
+        places - now unified into this one).
         """
-        x = self.conv1(x)             # Input Layer - Figure2 박스에 +ReLU 라벨 없음(활성화 미적용)
+        x = self.conv1(x)             # Input Layer - the Figure2 box has no +ReLU label (no activation applied)
         x = self.relu(self.conv2(x))
         x = self.relu(self.conv2b(x))
         x = self.pool1(x)
@@ -492,7 +534,7 @@ class CNN3D_Variant3(nn.Module):
 
 
 def _expected_shapes(input_size=56, batch_size=2, num_classes=3, out_channels=64, num_pools=1):
-    """torch 없이도 shape 계산식만 검증할 수 있도록 분리한 순수 함수 (셀프 체크용)."""
+    """A pure function kept separate so the shape arithmetic can be checked even without torch installed (for self-checks)."""
     pooled = input_size // (2 ** num_pools)
     flatten_dim = out_channels * pooled ** 3
     return {
@@ -505,37 +547,37 @@ def _expected_shapes(input_size=56, batch_size=2, num_classes=3, out_channels=64
 
 
 if __name__ == "__main__":
-    # torch가 설치된 환경(사용자 로컬 GPU 머신)에서 실행 시 실제 forward pass shape 검증
+    # When run in an environment with torch installed (the user's local GPU machine), verify actual forward-pass shapes
     base_shapes = _expected_shapes(out_channels=64, num_pools=1)
     variant2_shapes = _expected_shapes(out_channels=512, num_pools=2)
-    print("[계산값] Base 예상 shape:", base_shapes)
-    print("[계산값] Variant1 예상 flatten_dim: 128 (Global max pooling - 채널 수만 남음, 공간 정보 소거)")
-    print("[계산값] Variant2 예상 shape:", variant2_shapes)
+    print("[computed] Base expected shape:", base_shapes)
+    print("[computed] Variant1 expected flatten_dim: 128 (Global max pooling - only the channel count remains, spatial info discarded)")
+    print("[computed] Variant2 expected shape:", variant2_shapes)
     try:
         dummy = torch.randn(2, 1, 56, 56, 56)
 
         model = CNN3D_Base(num_classes=3)
         out = model(dummy)
-        print(f"[실행 검증] Base input={tuple(dummy.shape)} -> output={tuple(out.shape)}")
-        assert out.shape == (2, 3), "Base 출력 shape이 예상과 다름"
-        print("[통과] CNN3D_Base forward pass 정상 동작.")
+        print(f"[runtime check] Base input={tuple(dummy.shape)} -> output={tuple(out.shape)}")
+        assert out.shape == (2, 3), "Base output shape doesn't match expected"
+        print("[passed] CNN3D_Base forward pass works correctly.")
 
         model1 = CNN3D_Variant1(num_classes=3)
         out1 = model1(dummy)
-        print(f"[실행 검증] Variant1 input={tuple(dummy.shape)} -> output={tuple(out1.shape)}")
-        assert out1.shape == (2, 3), "Variant1 출력 shape이 예상과 다름"
-        print("[통과] CNN3D_Variant1 forward pass 정상 동작.")
+        print(f"[runtime check] Variant1 input={tuple(dummy.shape)} -> output={tuple(out1.shape)}")
+        assert out1.shape == (2, 3), "Variant1 output shape doesn't match expected"
+        print("[passed] CNN3D_Variant1 forward pass works correctly.")
 
         model2 = CNN3D_Variant2(num_classes=3)
         out2 = model2(dummy)
-        print(f"[실행 검증] Variant2 input={tuple(dummy.shape)} -> output={tuple(out2.shape)}")
-        assert out2.shape == (2, 3), "Variant2 출력 shape이 예상과 다름"
-        print("[통과] CNN3D_Variant2 forward pass 정상 동작.")
+        print(f"[runtime check] Variant2 input={tuple(dummy.shape)} -> output={tuple(out2.shape)}")
+        assert out2.shape == (2, 3), "Variant2 output shape doesn't match expected"
+        print("[passed] CNN3D_Variant2 forward pass works correctly.")
 
         model3 = CNN3D_Variant3(num_classes=3)
         out3 = model3(dummy)
-        print(f"[실행 검증] Variant3 input={tuple(dummy.shape)} -> output={tuple(out3.shape)}")
-        assert out3.shape == (2, 3), "Variant3 출력 shape이 예상과 다름"
-        print("[통과] CNN3D_Variant3 forward pass 정상 동작.")
+        print(f"[runtime check] Variant3 input={tuple(dummy.shape)} -> output={tuple(out3.shape)}")
+        assert out3.shape == (2, 3), "Variant3 output shape doesn't match expected"
+        print("[passed] CNN3D_Variant3 forward pass works correctly.")
     except NameError:
-        print("[안내] torch가 설치되지 않은 환경입니다. 계산값만 확인했습니다.")
+        print("[note] torch is not installed in this environment. Only the computed values were checked.")

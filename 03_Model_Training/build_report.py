@@ -1,22 +1,25 @@
 # -*- coding: utf-8 -*-
 """
-build_own_report_v2.py - cnn_training_report_new_tensor_내결과.xlsx 갱신판
+build_own_report_v2.py - updated version of cnn_training_report_new_tensor_내결과.xlsx
 
-기존 build_own_report.py 대비 추가된 것:
-1. ResNet3D(Model-2)을 모든 시트(Model Summary/Structure/Paper Architecture/
-   Confusion Matrix/Run Settings/Assumptions/Epoch Metrics/Best Validation/
-   Split Counts)에 CNN 4개 변형과 나란히 포함.
-2. Epoch Metrics의 precision/recall/f1 칸 - 지금까지 전부 "없음"이었는데, 2026-07-23에
-   train_ablation.py/train_resnet.py의 학습 루프(train_loop)가 epoch마다 macro
-   precision/recall/f1을 기록하도록 바뀌었음. 이 스크립트는 결과 JSON에 해당 필드가
-   있으면 채우고, 없으면(과거 형식 JSON) 여전히 "없음"으로 남김 - 재학습 없이도 새
-   실행 결과가 나오면 자동으로 채워짐.
-3. 신규 "K-Fold Results" 시트 - results/ 폴더에서 kfold_*.json(집계 결과)을 자동으로
-   스캔해서 fold별 값 + 평균/표준편차를 채움. 아직 k-fold를 실행하지 않았으면 헤더만
-   있는 빈 시트로 생성됨(나중에 k-fold를 실행하고 이 스크립트를 다시 돌리기만 하면
-   자동으로 채워짐 - 수작업 편집 불필요).
-4. weight_decay/k-fold Assumptions 문구를 Table5 확정값 기준으로 갱신
-   ("자체결정" -> "논문 명시값 그대로 사용").
+Added compared to the earlier build_own_report.py:
+1. Includes ResNet3D (Model-2) alongside the 4 CNN variants in every sheet
+   (Model Summary/Structure/Paper Architecture/Confusion Matrix/Run
+   Settings/Assumptions/Epoch Metrics/Best Validation/Split Counts).
+2. The precision/recall/f1 cells in Epoch Metrics - these were all "없음"
+   (none) until now, but on 2026-07-23 the training loop (train_loop) in
+   train_ablation.py/train_resnet.py was changed to record macro
+   precision/recall/f1 per epoch. This script fills them in when the result
+   JSON has those fields, and otherwise (older-format JSON) still leaves
+   "없음" - new run results get filled in automatically without retraining.
+3. New "K-Fold Results" sheet - automatically scans results/ for
+   kfold_*.json (aggregate results) and fills in per-fold values plus
+   mean/std. If k-fold hasn't been run yet, this is created as an empty
+   sheet with only headers (just run k-fold later and re-run this script -
+   it fills in automatically, no manual editing needed).
+4. Updated the weight_decay/k-fold Assumptions wording to match the Table 5
+   confirmed values ("project's own decision" -> "uses the paper's stated
+   value as-is").
 """
 import glob
 import json
@@ -30,12 +33,14 @@ _ROOT = r"D:\new tensor"
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_ROOT, "02_Model_Definition"))
 sys.path.insert(0, os.path.join(_ROOT, "03_Model_Training"))
-# [2026-07-26 추가] compute_confusion/compute_confusion.analyze_split이 05_Model_Evaluation로
-# 옮겨진 뒤 이 경로가 빠져 있어 ModuleNotFoundError 발생 - 추가.
+# [Added 2026-07-26] After compute_confusion/compute_confusion.analyze_split was
+# moved to 05_Model_Evaluation, this path was missing, causing a
+# ModuleNotFoundError - added.
 sys.path.insert(0, os.path.join(_ROOT, "05_Model_Evaluation"))
 
-# [2026-07-26 갱신] "cnn_training_report (1).xlsx"는 Downloads에서 이미 정리돼 없어짐 -
-# 같은 내용의 팀원 파일(cnn_training_report_J.xlsx)로 교체.
+# [Updated 2026-07-26] "cnn_training_report (1).xlsx" has already been cleaned up
+# from Downloads and no longer exists - replaced with a teammate's file with the
+# same content (cnn_training_report_J.xlsx).
 TEMPLATE_FILE = r"C:\Users\user\Downloads\cnn_training_report_J.xlsx"
 OUT_FILE = r"C:\Users\user\Downloads\cnn_training_report_new_tensor_내결과.xlsx"
 
@@ -46,10 +51,12 @@ RUN_FILES = {
     "base": "ablation_base_20260721_234341_acc52.2.json",
     "variant1": "ablation_variant1_20260721_205719_acc56.5.json",
     "variant2": "ablation_variant2_20260722_011833_acc26.1.json",
-    # [2026-07-26 갱신] 이전 파일(20260721_225937)은 2026-07-24 구조 변경 전 버전이라
-    # 지금 CNN3D_Variant3와 shape이 안 맞아 로드 자체가 실패함. class-weighted loss +
-    # WeightedRandomSampler + val_acc 체크포인트 기준(팀원 J와 동일) 조합으로 재학습해
-    # 클래스 붕괴를 해결한 최신 결과로 교체(Test Acc 50.00%, 3개 클래스 전부 recall>0%).
+    # [Updated 2026-07-26] The previous file (20260721_225937) was from before the
+    # 2026-07-24 structure change, so its shape no longer matches the current
+    # CNN3D_Variant3 and fails to even load. Replaced with the latest result,
+    # retrained with a combination of class-weighted loss + WeightedRandomSampler +
+    # val_acc-based checkpoint selection (same as teammate J) that resolved class
+    # collapse (Test Acc 50.00%, recall > 0% for all 3 classes).
     "variant3": "ablation_variant3_20260726_035445_acc50.0.json",
     "cnn3d": "cnn3d_20260724_015432_acc45.7.json",
     "resnet3d": "resnet3d_20260722_170643_acc54.3.json",
@@ -62,26 +69,32 @@ CKPT_FILES = {
     "cnn3d": "cnn3d_20260724_015432_acc45.7.pt",
     "resnet3d": "resnet3d_20260722_170643_acc54.3.pt",
 }
-# [2026-07-26 갱신] "6개 모델 아니고 base/variant1/variant2는 지워달라"는 요청 -
-# 리포트에는 최종 확정 모델(variant3)과 1차/참고 모델(cnn3d=Figure2), ResNet3D만
-# 남기고 ablation 중간 단계(base/variant1/variant2)는 제외. 코드/RUN_FILES/CKPT_FILES
-# 정의는 그대로 남겨둠(ablation_models.py 자체에는 이 클래스들이 여전히 존재하고,
-# 나중에 다시 필요하면 ALL_VARIANTS에 도로 추가하면 됨).
+# [Updated 2026-07-26] Per the request "not 6 models - remove base/variant1/
+# variant2" - the report keeps only the final confirmed model (variant3), the
+# first-generation/reference model (cnn3d=Figure2), and ResNet3D, excluding the
+# intermediate ablation stages (base/variant1/variant2). The code/RUN_FILES/
+# CKPT_FILES definitions are left in place (these classes still exist in
+# ablation_models.py itself, and can simply be added back to ALL_VARIANTS later
+# if needed).
 ABLATION_VARIANTS = ["base", "variant1", "variant2", "variant3"]
 ALL_VARIANTS = ["variant3", "cnn3d", "resnet3d"]
 MODEL_TYPE = {
     "base": "ablation", "variant1": "ablation", "variant2": "ablation",
-    # [2026-07-26 갱신, 2026-07-27 파일명 갱신] models.py 파일 분리(cnn3d_figure2.py=1차 /
-    # final_cnn.py+final_resnet.py=최종) 작업으로 용어 정리됨 - variant3가 이제 명실상부한
-    # 최종 모델(final_cnn.py의 CNN3D가 이 클래스의 별칭), cnn3d(Figure2)는 1차/참고 모델로 재분류.
+    # [Updated 2026-07-26, filenames updated 2026-07-27] Terminology was cleaned up
+    # by the models.py file split (cnn3d_figure2.py=first-generation /
+    # final_cnn.py+final_resnet.py=final) - variant3 is now unambiguously the final
+    # model (final_cnn.py's CNN3D is an alias of this class), and cnn3d (Figure2) is
+    # reclassified as the first-generation/reference model.
     "variant3": "final_model", "cnn3d": "legacy_model", "resnet3d": "resnet",
 }
 
-# [2026-07-23 추가] 내부 코드 식별자(base/variant1/.../resnet3d)를 시트에 그대로 적으면
-# ResNet이 CNN ablation 변형들(Base/Variant1~3)과 뭐가 다른지 한눈에 안 들어와서, 각
-# 행이 실제로 담고 있는 내용(구조 계열/레이어 수/논문 근거)에 맞는 사람이 읽을 제목으로
-# 별도 표시. 내부 딕셔너리 키(RUN_FILES 등)는 그대로 원래 코드명을 쓰고, 시트에 값을
-# "쓸 때"만 이 매핑을 거침.
+# [Added 2026-07-23] Writing the internal code identifiers (base/variant1/.../
+# resnet3d) directly into the sheet makes it hard to tell at a glance how ResNet
+# differs from the CNN ablation variants (Base/Variant1-3), so each row instead
+# gets a human-readable title matching what it actually contains (architecture
+# family/layer count/paper basis). The internal dict keys (RUN_FILES etc.) keep
+# using the original code names, and this mapping is only applied when "writing"
+# a value into the sheet.
 DISPLAY_NAME = {
     "base": "Base (CNN Ablation, 8-layer, Table3 Study2)",
     "variant1": "Variant 1 (CNN Ablation, 9-layer, Table3 Study2)",
@@ -96,16 +109,20 @@ PAPER_ACC = {
     "variant1": (88.25, 89.93, 84.28, 87.43),
     "variant2": (90.28, 91.83, 87.72, 90.81),
     "variant3": (93.41, 95.76, 88.98, 91.68),
-    # [2026-07-24 추가] cnn3d(models.py CNN3D)는 Table3 Study2 그리드서치 대상이 아니라
-    # 직접 대응하는 논문 수치가 없음. CNN3D_Variant3와 "같은 24-layer 최종모델"을 각자
-    # 다른 해석(Global max vs 직접 Flatten)으로 재현한 것이므로, 참고용으로만 Variant3의
-    # Study2 수치를 그대로 표시 - 엄밀한 비교 기준이 아니라 "두 파일이 공통으로 겨냥하는
-    # 목표"라는 의미로만 사용(Run Settings의 note 참조).
+    # [Added 2026-07-24] cnn3d (models.py CNN3D) was not a Table3 Study2 grid-search
+    # subject, so it has no directly corresponding paper figure. It reproduces
+    # "the same 24-layer final model" as CNN3D_Variant3 but under a different
+    # interpretation (Global max vs. direct Flatten), so Variant3's Study2 figures
+    # are shown here for reference only - not a rigorous comparison baseline, just
+    # meant as "the shared target both files are aiming at" (see the note in Run
+    # Settings).
     "cnn3d": (93.41, 95.76, 88.98, 91.68),
-    # 논문은 ResNet 자체(SoftMax) 분류 정확도를 직접 보고하지 않음 - Table4의
-    # "3D-ResNet(FC-4) -> GB 90.0%"는 별도 파이프라인 단계(ResNet 특징을 Gradient
-    # Boosting으로 분류)라 이 스크립트가 재현하는 ResNet SoftMax 분류와 직접 비교 불가.
-    # 참고용으로만 90.0%를 accuracy 자리에 넣고, precision/recall/f1은 논문 미보고라 None.
+    # The paper does not directly report ResNet's own (SoftMax) classification
+    # accuracy - Table 4's "3D-ResNet(FC-4) -> GB 90.0%" is a separate pipeline
+    # stage (classifying ResNet features with Gradient Boosting) and not directly
+    # comparable to the ResNet SoftMax classification this script reproduces.
+    # 90.0% is placed in the accuracy slot for reference only; precision/recall/f1
+    # are None since the paper doesn't report them.
     "resnet3d": (90.0, None, None, None),
 }
 
@@ -123,8 +140,9 @@ def compute_confusion(variant):
 
 
 def model_structure_rows(variant):
-    # [2026-07-26 갱신, 2026-07-27 파일명 갱신] models.py가 cnn3d_figure2.py(1차)/
-    # final_cnn.py+final_resnet.py(최종)로 분리됨에 따라 import 경로 갱신.
+    # [Updated 2026-07-26, filenames updated 2026-07-27] Import paths updated after
+    # models.py was split into cnn3d_figure2.py (first-generation) /
+    # final_cnn.py+final_resnet.py (final).
     from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant2, CNN3D_Variant3
     from final_resnet import ResNet3D
     from cnn3d_figure2 import CNN3D_Figure2
@@ -200,11 +218,13 @@ PAPER_ARCH = {
         (16, "FC-2", "Linear", "Linear(128,1000) - FC-1과 병렬"),
         (17, "SoftMax", "(CrossEntropyLoss 내장)", "Linear(2000,3) 후 Softmax는 학습 loss에 내장"),
     ],
-    # [2026-07-24 추가] Figure2(논문 "제안 아키텍처" 최종모델) 직접 재현판. 같은
-    # "24-layer 최종모델"을 ablation_models.py CNN3D_Variant3는 Table3 Study2 그리드서치
-    # 결과(Global max/batch32/lr0.001)로, 이 CNN3D는 Figure2 다이어그램(채널
-    # 32-64-128-256-512-1024-512-256, 직접 Flatten=12544)으로 각각 재현 - 두 파일의
-    # 근거가 다름(models.py CNN3D docstring, DEVIATIONS.md 1번/9번 섹션 참조).
+    # [Added 2026-07-24] Direct reproduction of Figure 2 (the paper's "proposed
+    # architecture" final model). ablation_models.py's CNN3D_Variant3 reproduces
+    # the same "24-layer final model" via the Table3 Study2 grid-search result
+    # (Global max/batch32/lr0.001), while this CNN3D reproduces it via the Figure 2
+    # diagram (channels 32-64-128-256-512-1024-512-256, direct Flatten=12544) -
+    # the two files rest on different bases (see models.py CNN3D docstring,
+    # DEVIATIONS.md sections 1 and 9).
     "cnn3d": [
         (1, "Input", "Conv3d", "conv0: Conv3d(1,32,kernel=3,stride=1,padding=1)"),
         (2, "Conv3D", "Conv3d", "conv1: Conv3d(32,64,...), conv2: Conv3d(64,128,...)"),
@@ -224,10 +244,11 @@ PAPER_ARCH = {
         (16, "FC-2", "Linear", "Linear(12544,1000) - FC-1과 병렬"),
         (17, "SoftMax", "(CrossEntropyLoss 내장)", "Linear(2000,3) 후 Softmax는 학습 loss에 내장. FV-3=2000은 Fig.1 라벨 기준(본문 Eq.2는 elementwise max=1000과 불일치 - 논문 자체 모순, DEVIATIONS.md 참조)"),
     ],
-    # [2026-07-23 추가] Figure3 원문: "composed of 15 layers, including an input layer,
-    # two conv3D blocks, five residual blocks with max-pooling layers, a fully connected
-    # layer, and a SoftMax layer... residual block contains three residual units" ->
-    # 15 = 5 Residual Block x 3 unit (models.py 상단 docstring과 동일 해석).
+    # [Added 2026-07-23] Figure 3's original text: "composed of 15 layers, including
+    # an input layer, two conv3D blocks, five residual blocks with max-pooling
+    # layers, a fully connected layer, and a SoftMax layer... residual block
+    # contains three residual units" -> 15 = 5 Residual Blocks x 3 units (same
+    # interpretation as the docstring at the top of models.py).
     "resnet3d": [
         (1, "Input + Conv3D Block 1", "Conv3d+BatchNorm3d+ReLU", "stem[0:3]: Conv3d(1,32)+BN+ReLU - 논문은 Input을 별도 레이어로 세지만 stem 첫 conv가 이를 겸함"),
         (2, "Conv3D Block 2", "Conv3d+BatchNorm3d+ReLU", "stem[3:6]: Conv3d(32,64)+BN+ReLU"),
@@ -249,8 +270,9 @@ ASSUMPTIONS_COMMON = [
     ("paper_disclosed", "optimizer", "Adam (Table5 'Optimization: Grid search' 결과 최종 채택값)"),
     ("paper_disclosed", "loss", "categorical cross-entropy"),
     ("paper_disclosed", "epochs", 30),
-    # [2026-07-23 갱신] Table5를 다시 확인한 결과 weight_decay/k-fold 둘 다 논문에 명시돼
-    # 있었음(이전 기록이 "자체결정"/"미적용"으로 잘못 남아있었음) - 정정.
+    # [Updated 2026-07-23] Re-checking Table 5 found that both weight_decay and
+    # k-fold are in fact specified in the paper (the previous record incorrectly
+    # had them as "project's own decision"/"not applied") - corrected.
     ("paper_disclosed", "weight_decay", "있음 (Table5 'L2 Regularization'=0.0001, CNN/ResNet 공통) - 자체결정 아님, 논문 명시값 그대로 사용"),
     ("paper_disclosed", "fivefold_cross_validation", "있음 (Table5 'k-fold CV'=5, CNN/ResNet 공통) - train_ablation.py/train_resnet.py --kfold 5 옵션으로 지원(2026-07-23 추가). 기본 실행은 여전히 single holdout 병행(비교 기준선 유지 목적)"),
     ("paper_disclosed", "data_augmentation", "없음 (Methods에 언급만 있고 구체 기법 미기재 - 우리는 미구현)"),
@@ -261,14 +283,14 @@ ASSUMPTIONS_COMMON = [
     ("project_decisions", "preprocessing", "01_Preprocessing/전처리_ref21order_v1 (BET->ANTsPy 정합->min-max 정규화->56^3 리사이즈, N4 비활성)"),
 ]
 
-# ResNet 전용 assumptions(4개 CNN variant와 다른 항목만)
+# ResNet-only assumptions (only the items that differ from the 4 CNN variants)
 ASSUMPTIONS_RESNET_ONLY = [
     ("paper_disclosed", "resnet_channel_width", "전혀 미기재(Figure3에 수치 없음) - 64->128->256->512->512(표준 더블링, 마지막 유지) 자체 적용"),
     ("paper_disclosed", "resnet_learning_rate", "있음 (Table5 3D ResNet Learning rate=0.0001, CNN의 0.001과 별도 명시) - 2026-07-22 정정 완료(과거 lr=0.001로 5.5시간 낭비한 이력 있음)"),
     ("paper_disclosed", "resnet_own_accuracy_not_reported", "논문은 ResNet 단독 SoftMax 분류 정확도를 직접 보고하지 않음 - Table4의 'ResNet FC-4->GB 90.0%'는 별도 파이프라인(GB 분류기) 결과라 이 리포트의 test_accuracy와 직접 비교 불가(참고용)"),
 ]
 
-# [2026-07-24 추가] CNN3D(models.py, Model-1 최종모델) 전용 assumptions
+# [Added 2026-07-24] CNN3D (models.py, Model-1 final model)-only assumptions
 ASSUMPTIONS_CNN3D_ONLY = [
     ("paper_disclosed", "cnn3d_batch_size", "미기재(Table3 Study2 그리드서치 대상 아님) - batch=32 자체 선택(Variant3와 동일값으로 통일)"),
     ("paper_disclosed", "cnn3d_flatten_depth_collapse", "Figure2 명시(12544) vs 산술 정확값(87808) 불일치 - AdaptiveAvgPool3d로 depth축만 축소해 12544 재현(자체 해석)"),
@@ -403,10 +425,12 @@ def main():
         s = summaries[v]["summary"]
         hp = s["hyperparams"]
         paper = PAPER_ACC[v]
-        # [2026-07-26 갱신] class_weighted/sampler_weighted/checkpoint_metric은
-        # 2026-07-25에 train_ablation.py에 추가된 옵션이라 그 이전 결과 JSON에는
-        # 필드 자체가 없음 - hp.get()으로 없으면 그 시절 실제 동작(비가중/val_loss
-        # 기준)을 그대로 반영, 있으면(신규 Variant3 등) 실제 값을 그대로 표시.
+        # [Updated 2026-07-26] class_weighted/sampler_weighted/checkpoint_metric are
+        # options added to train_ablation.py on 2026-07-25, so result JSON files
+        # from before that don't have these fields at all - hp.get() falls back to
+        # what actually happened back then (unweighted/val_loss-based) when
+        # missing, and shows the real value as-is when present (e.g. the new
+        # Variant3).
         class_weighted = hp.get("class_weighted", False)
         sampler_weighted = hp.get("sampler_weighted", False)
         checkpoint_metric = hp.get("checkpoint_metric", "val_loss")
@@ -474,12 +498,15 @@ def main():
     print("Assumptions: done")
 
     # ================= Epoch Metrics =================
-    # [2026-07-23 변경] "없음" 하드코딩 대신 h.get(key, "없음") - 새 형식(precision/recall/f1
-    # 포함) JSON이면 자동으로 값이 채워지고, 구형식 JSON이면 그대로 "없음" 유지.
-    # [2026-07-24 추가] weighted 지표(train/val 각각 precision/recall/f1)도 동일한 방식
-    # 으로 h.get() - train_loop()이 2026-07-24부터 이 필드들을 기록하므로, 이 스크립트를
-    # 다시 돌린 "이후" 재학습 결과부터는 자동으로 채워짐(과거 JSON은 "없음" 유지 -
-    # epoch별 중간 가중치가 저장돼 있지 않아 소급 계산이 불가능함).
+    # [Changed 2026-07-23] h.get(key, "없음") instead of hardcoding "없음" (none) -
+    # for the new format (including precision/recall/f1), values get filled in
+    # automatically; for the old format, it still stays "없음".
+    # [Added 2026-07-24] The weighted metrics (precision/recall/f1 for train/val
+    # each) use the same h.get() approach - since train_loop() has recorded these
+    # fields since 2026-07-24, any retraining result produced "after" re-running
+    # this script gets filled in automatically (older JSON keeps "없음" - the
+    # per-epoch intermediate weights weren't saved, so retroactive computation is
+    # impossible).
     ws = wb["Epoch Metrics"]
     orig_max_row, ref_formats = clear_data_rows(ws)
     r = 2
@@ -508,12 +535,14 @@ def main():
     print("Epoch Metrics: done")
 
     # ================= Best Validation =================
-    # [2026-07-24 재작성] 기존 코드는 history의 best_row에서 값을 끌어왔는데, (1) 과거
-    # JSON엔 weighted 지표 자체가 없어서 전부 "없음"이었고 (2) 컬럼 매핑에 버그가 있었음
-    # (Train F1 Macro 자리에 train_precision_macro가, Train F1 Weighted 자리에
-    # train_f1_macro가 잘못 들어가고 있었음). 재학습 없이도 채울 수 있도록, 저장된
-    # 체크포인트(=best epoch 가중치) 그대로를 train/val 세트에 다시 추론시켜서
-    # macro+weighted 지표와 클래스별 예측개수를 직접 계산 - 6개 모델 전부 즉시 채워짐.
+    # [Rewritten 2026-07-24] The previous code pulled values from history's
+    # best_row, but (1) older JSON had no weighted metrics at all, so everything
+    # was "없음", and (2) there was a column-mapping bug (train_precision_macro was
+    # landing in the Train F1 Macro slot, and train_f1_macro in the Train F1
+    # Weighted slot). To fill this in without retraining, the saved checkpoint
+    # (= best-epoch weights) is re-run for inference on the train/val sets as-is,
+    # directly computing macro+weighted metrics and per-class prediction counts -
+    # this fills in all 6 models immediately.
     from compute_confusion import analyze_split
     ws = wb["Best Validation"]
     orig_max_row, ref_formats = clear_data_rows(ws)
@@ -549,12 +578,13 @@ def main():
         for ci, val_ in enumerate(row, start=1):
             ws.cell(row=r, column=ci, value=val_)
         r += 1
-    print("Best Validation: done (체크포인트 재추론으로 train/val 지표 직접 계산)")
+    print("Best Validation: done (train/val metrics computed directly via checkpoint re-inference)")
 
-    # ================= K-Fold Results (신규 시트) =================
-    # [2026-07-23 추가] results/kfold_*.json(train_ablation.py --kfold / train_resnet.py
-    # --kfold 실행 결과)을 자동으로 스캔해서 채움. 아직 하나도 안 돌렸으면 헤더만 있는
-    # 빈 시트가 생성됨 - k-fold를 실행한 뒤 이 스크립트를 다시 돌리기만 하면 자동 반영.
+    # ================= K-Fold Results (new sheet) =================
+    # [Added 2026-07-23] Automatically scans results/kfold_*.json (results of
+    # train_ablation.py --kfold / train_resnet.py --kfold runs) and fills them in.
+    # If none have been run yet, this is created as an empty sheet with only
+    # headers - just run k-fold and re-run this script to reflect it automatically.
     if "K-Fold Results" in wb.sheetnames:
         del wb["K-Fold Results"]
     ws = wb.create_sheet("K-Fold Results")
@@ -607,19 +637,20 @@ def main():
             r += 1
     for ci in range(1, len(headers) + 1):
         ws.column_dimensions[chr(64 + ci) if ci <= 26 else "A"].width = 16
-    print(f"K-Fold Results: done ({len(kfold_files)}개 집계 파일 반영)")
+    print(f"K-Fold Results: done ({len(kfold_files)} aggregate file(s) reflected)")
 
     wb.save(OUT_FILE)
     print("SAVED:", OUT_FILE)
 
-    # [2026-07-24 추가] Downloads는 언제든 정리될 수 있는 임시 폴더라, 다른 원본 결과
-    # (results/*.json, checkpoints/*.pt)와 달리 이 요약 Excel만 프로젝트 밖에만
-    # 있었음 - reports/ 폴더에도 동일 파일을 사본으로 남겨서 버전 관리되게 함.
+    # [Added 2026-07-24] Downloads is a temp folder that can be cleaned up at any
+    # time, so unlike the other raw results (results/*.json, checkpoints/*.pt),
+    # this summary Excel only existed outside the project - also keep a copy in
+    # reports/ so it's version-controlled.
     reports_dir = os.path.join(_ROOT, "03_Model_Training", "reports")
     os.makedirs(reports_dir, exist_ok=True)
     project_copy_path = os.path.join(reports_dir, os.path.basename(OUT_FILE))
     shutil.copyfile(OUT_FILE, project_copy_path)
-    print("프로젝트 폴더에도 사본 저장:", project_copy_path)
+    print("Also saved a copy in the project folder:", project_copy_path)
 
 
 if __name__ == "__main__":
