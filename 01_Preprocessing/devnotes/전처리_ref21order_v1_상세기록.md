@@ -1,13 +1,13 @@
 # `전처리_ref21order_v1` 상세 기록 (v1, 최종 채택본)
 
 작성일: 2026-07-20
-스크립트: `스크립트/preparing_ref21order_v1.py`
+스크립트: `scripts/preparing_ref21order_v1.py`
 출력 폴더: `01_Preprocessing/전처리_ref21order_v1/`
-관련 문서: [`../03_Model_Training/DEVIATIONS.md`](../03_Model_Training/DEVIATIONS.md),
-[`../PREPROCESSING_DEVIATIONS.md`](../PREPROCESSING_DEVIATIONS.md),
+관련 문서: [`../../03_Model_Training/DEVIATIONS.md`](../../03_Model_Training/DEVIATIONS.md),
+[`../../PREPROCESSING_DEVIATIONS.md`](../../PREPROCESSING_DEVIATIONS.md),
 [`전처리_변형_종합비교.md`](전처리_변형_종합비교.md)(원본·v1·v2·z-score 4종 비교),
-[`../03_Model_Training/세션_기록_전처리_재구현_및_CNN_재학습.md`](../03_Model_Training/세션_기록_전처리_재구현_및_CNN_재학습.md),
-[`../03_Model_Training/용어설명_시드와_클래스붕괴.md`](../03_Model_Training/용어설명_시드와_클래스붕괴.md)(시드·붕괴 개념 설명)
+[`../../03_Model_Training/devnotes/세션_기록_전처리_재구현_및_CNN_재학습.md`](../../03_Model_Training/devnotes/세션_기록_전처리_재구현_및_CNN_재학습.md),
+[`../../03_Model_Training/devnotes/용어설명_시드와_클래스붕괴.md`](../../03_Model_Training/devnotes/용어설명_시드와_클래스붕괴.md)(시드·붕괴 개념 설명)
 
 ---
 
@@ -84,7 +84,7 @@ PD만 recall 1.00로 살아남음) / seed43 Acc 48.89%/F1 46.56%(붕괴 없음).
 참고문헌21의 min-max 정규화 채택이 실험적으로도 뒷받침됨.
 
 (원본 전처리(`전처리_0713_v2`, z-score+FLIRT+MNI152)와의 비교는
-`../03_Model_Training/세션_기록_전처리_재구현_및_CNN_재학습.md` 참조)
+`../../03_Model_Training/devnotes/세션_기록_전처리_재구현_및_CNN_재학습.md` 참조)
 
 ## 5. 배치 실행 결과 (2026-07-19)
 
@@ -147,5 +147,5 @@ python preparing_ref21order_v1.py \
 | 42 | 60.87% | 61.15% | 없음 |
 | 43 | 52.17% | 44.03% | 없음(Prodromal 약함) |
 
-상세는 `../03_Model_Training/클래스_붕괴_분석_및_대응.md`,
-`../03_Model_Training/세션_기록_전처리_재구현_및_CNN_재학습.md` 참조.
+상세는 `../../03_Model_Training/devnotes/클래스_붕괴_분석_및_대응.md`,
+`../../03_Model_Training/devnotes/세션_기록_전처리_재구현_및_CNN_재학습.md` 참조.

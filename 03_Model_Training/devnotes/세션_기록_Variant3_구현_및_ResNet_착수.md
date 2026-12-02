@@ -1,7 +1,7 @@
 # Base/Variant2 배치사이즈 재정정 + Variant3 구현 + ResNet(Model-2) 착수 — 세션 종합 기록
 
 작성일: 2026-07-22
-관련 문서: [`DEVIATIONS.md`](DEVIATIONS.md),
+관련 문서: [`DEVIATIONS.md`](../DEVIATIONS.md),
 [`세션_기록_Variant1_교정_및_조기종료_버그수정.md`](세션_기록_Variant1_교정_및_조기종료_버그수정.md)
 
 ---

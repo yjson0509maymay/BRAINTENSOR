@@ -63,8 +63,8 @@ Prodromal / PD 3-class를 분류하는 하이브리드 파이프라인을 제안
 > MRI with hybrid deep learning and whale optimization." *Scientific Reports* 14, 23394
 > (2024). https://doi.org/10.1038/s41598-024-74405-5
 
-`07_Document/주논문_nature.pdf`에 원문 PDF가 포함되어 있으며, 그 외 관련 참고문헌
-PDF 4종도 같은 폴더에 있습니다.
+저작권상 논문 원문 PDF는 이 저장소에 포함하지 않습니다. 위 DOI로 원문을 확인하세요.
+그 외 인용 문헌 목록은 [`07_Document/README.md`](07_Document/README.md) 참고.
 
 ## 데이터셋 정보
 
@@ -99,7 +99,7 @@ Visit, Description, Acq Date, raw_dicom_dir, dicom_file_count` 열로 구성되�
 5. 0이 아닌 뇌 voxel z-score 정규화 후 [-5, 5] 클리핑
 6. 56×56×56 리사이즈
 
-핵심 스크립트는 `01_Preprocessing/스크립트/preparing.py`(개별 전처리 함수),
+핵심 스크립트는 `01_Preprocessing/scripts/preparing.py`(개별 전처리 함수),
 `run_staged_preprocessing.py`(단계별 배치 실행/로그 기록)이며, 실행 로그는
 `01_Preprocessing/로그_QC/preprocessing_log.csv`에 기록됩니다. 데이터 분할은 반드시
 `Subject` 단위로 먼저 수행한 뒤 train 세트에만 증강을 적용해야 데이터 누출을 막을 수
@@ -224,7 +224,7 @@ Brain_Tensor/
 
 ### Python 버전
 
-`01_Preprocessing/스크립트/requirements.txt` 상단 주석에 명시된 전처리 환경은
+`01_Preprocessing/scripts/requirements.txt` 상단 주석에 명시된 전처리 환경은
 **Python 3.12.3** 입니다.
 
 ### 전처리 의존성 (저장소에 명시된 `requirements.txt` 기준)
@@ -278,7 +278,7 @@ source .venv/bin/activate   # Linux/macOS
 .venv\Scripts\activate      # Windows
 
 # 전처리 환경
-pip install -r 01_Preprocessing/스크립트/requirements.txt
+pip install -r 01_Preprocessing/scripts/requirements.txt
 
 # 모델링 환경 (저장소에 고정된 requirements 파일이 없어 직접 설치)
 pip install torch scikit-learn   # PyTorch는 본인 GPU/CUDA에 맞는 빌드 선택 권장
@@ -288,7 +288,7 @@ pip install torch scikit-learn   # PyTorch는 본인 GPU/CUDA에 맞는 빌드 �
 
 1. **데이터 준비**: PPMI 원본 DICOM을 준비하고 `01_Preprocessing/data.csv`(또는
    `data_final_303.csv`)의 `raw_dicom_dir` 열이 실제 경로를 가리키는지 확인합니다.
-2. **전처리**: `01_Preprocessing/스크립트/run_staged_preprocessing.py`를 실행해
+2. **전처리**: `01_Preprocessing/scripts/run_staged_preprocessing.py`를 실행해
    DICOM→NIfTI→BET→N4→FLIRT→정규화→56³ 리사이즈 6단계를 순서대로 수행합니다. 최종
    결과는 `전처리06_리사이즈_최종/`에 303개 NIfTI로 생성됩니다.
 3. **학습 + Feature Engineering + 추론/평가 (한 번에 실행)**:
@@ -331,7 +331,7 @@ flowchart TD
 ## 참고 문헌 (References)
 
 - Priyadharshini, S. et al. *Scientific Reports* 14, 23394 (2024).
-  https://doi.org/10.1038/s41598-024-74405-5 — `07_Document/주논문_nature.pdf`
+  https://doi.org/10.1038/s41598-024-74405-5 (주논문, 원문 PDF는 저작권상 미포함)
 - `07_Document/1_0`, `1_1` — 뇌추출·공간정합·정규화·데이터증강이 모델 일반화 성능
   향상 및 해부학적 편차 감소에 미치는 영향 관련 문헌
 - `07_Document/2_` — 두개골 제거 및 필드 보정이 MRI 영상 품질(외부 조직 제거)에
@@ -364,7 +364,7 @@ README 작성을 위해 저장소를 검토하며 확인한, 개선하면 좋을
   분산되어 있음).
 
 **`requirements.txt` 보완 사항**
-- 현재 `requirements.txt`는 `01_Preprocessing/스크립트/` 안에만 있고 전처리 라이브러리만
+- 현재 `requirements.txt`는 `01_Preprocessing/scripts/` 안에만 있고 전처리 라이브러리만
   다룹니다. `torch`, `scikit-learn`(모델링에서 실제 사용)이 어떤 requirements 파일에도
   없어, 저장소를 새로 clone한 사람이 무엇을 설치해야 하는지 코드를 직접 열어봐야 알 수
   있습니다. 저장소 루트에 `requirements.txt`(또는 `requirements-modeling.txt`)를 추가해

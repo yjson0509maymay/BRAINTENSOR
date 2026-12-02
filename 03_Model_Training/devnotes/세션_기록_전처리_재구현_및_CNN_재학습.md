@@ -1,16 +1,16 @@
 # 전처리 재구현(ref21order) + Base CNN 재학습 — 세션 종합 기록
 
 작성일: 2026-07-19
-관련 문서: [`DEVIATIONS.md`](DEVIATIONS.md), [`클래스_붕괴_분석_및_대응.md`](클래스_붕괴_분석_및_대응.md),
-[`용어설명_시드와_클래스붕괴.md`](용어설명_시드와_클래스붕괴.md), [`../PREPROCESSING_DEVIATIONS.md`](../PREPROCESSING_DEVIATIONS.md),
-[`../01_Preprocessing/전처리_변형_종합비교.md`](../01_Preprocessing/전처리_변형_종합비교.md)
+관련 문서: [`DEVIATIONS.md`](../DEVIATIONS.md), [`클래스_붕괴_분석_및_대응.md`](클래스_붕괴_분석_및_대응.md),
+[`용어설명_시드와_클래스붕괴.md`](용어설명_시드와_클래스붕괴.md), [`../../PREPROCESSING_DEVIATIONS.md`](../../PREPROCESSING_DEVIATIONS.md),
+[`../../01_Preprocessing/devnotes/전처리_변형_종합비교.md`](../../01_Preprocessing/devnotes/전처리_변형_종합비교.md)
 (원본·v1·v2·z-score 4종 전처리 변형 종합 비교 - v1이 가장 우수)
 
 ---
 
 ## 1. 전처리에 무엇이 포함됐나
 
-새 스크립트 `01_Preprocessing/스크립트/preparing_ref21order_v1.py`로 기존 `preparing.py`와
+새 스크립트 `01_Preprocessing/scripts/preparing_ref21order_v1.py`로 기존 `preparing.py`와
 별개의 전처리 파이프라인을 만듦. 참고문헌21(같은 저자 그룹의 T2 PD 논문)의 순서를
 우선 채택하고, 주논문 Methods 원문("brain extraction, registration, normalization
 and data augmentation")의 4단계 순서를 그대로 따름.

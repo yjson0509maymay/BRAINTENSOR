@@ -2,7 +2,7 @@
 """
 ablation_models.py - 논문 Ablation Study(Table 3, Study 1) 재현용 3D-CNN 변형 모델
 
-근거: 주논문_nature.pdf 본문 "Ablation study" 절(502~516행, pdftotext 추출 기준),
+근거: 주논문(Priyadharshini et al., 2024, Sci Rep) 본문 "Ablation study" 절(502~516행, pdftotext 추출 기준),
 07_Document/모델_아키텍처_분석.md Table 3 인용부.
 
 논문은 최종 채택 모델(Variant 3, 24-layer, models.py의 CNN3D)에 도달하기까지
@@ -135,7 +135,7 @@ class CNN3D_Variant1(nn.Module):
       이전 버전은 classifier가 모델 파라미터의 98.7%를 차지해 학습 불안정성
       (클래스 붕괴)의 핵심 원인이었는데, Global max를 쓰면 classifier가
       128->3(387개 파라미터)로 작아져 이 문제 자체가 원천적으로 다를 수 있음
-      (03_Model_Training/클래스_붕괴_분석_및_대응.md 참조 - 그 분석은 이 잘못된
+      (03_Model_Training/devnotes/클래스_붕괴_분석_및_대응.md 참조 - 그 분석은 이 잘못된
       구조를 대상으로 한 것이었음)
     - Activation = ReLU(Base와 동일), Batch size = **64**(Base는 32),
       Learning rate = **0.001**(Base는 0.01) - train_ablation.py의 하이퍼파라미터

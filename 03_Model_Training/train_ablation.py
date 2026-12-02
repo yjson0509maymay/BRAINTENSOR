@@ -555,7 +555,7 @@ def main():
     # 가리키고 있던 걸 발견 - 이번 세션 내내 --csv_path/--image_dir를 매번 직접 지정해서
     # 드러나지 않았음. 여러 전처리 변형(min-max/N4없음, N4있음, z-score)을 비교한 결과
     # min-max+N4없음(전처리_ref21order_v1)이 가장 우수·안정적이어서 이걸 표준으로 채택
-    # (상세: 01_Preprocessing/전처리_ref21order_v1_상세기록.md, 전처리_변형_종합비교.md).
+    # (상세: 01_Preprocessing/devnotes/전처리_ref21order_v1_상세기록.md, devnotes/전처리_변형_종합비교.md).
     p.add_argument("--csv_path", type=str, default=os.path.join(_ROOT, "01_Preprocessing", "data_0713_wsl_v2.csv"))
     p.add_argument("--image_dir", type=str, default=os.path.join(_ROOT, "01_Preprocessing", "전처리_ref21order_v1"))
     p.add_argument("--epochs", type=int, default=30)

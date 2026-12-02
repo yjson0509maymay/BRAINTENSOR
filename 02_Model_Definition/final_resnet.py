@@ -9,7 +9,7 @@ final_cnn.py 참조.
 현재 확정 체크포인트: checkpoints/resnet3d_20260722_170643_acc54.3.pt (원본,
 dropout/augment 미적용) / checkpoints/resnet3d_20260727_153304_acc45.7.pt
 (dropout=0.5 + augmentation + val_acc 체크포인트 기준, 과적합 대응 버전 -
-Variant3_ResNet_CCA_WOA_결과요약.xlsx 참조)
+03_Model_Training/reports/Variant3_ResNet_CCA_WOA_결과요약.xlsx 참조)
 
 [논문에 명시된 값 - 그대로 사용]
 - 15 layers, Residual Block 5개(각 3 Residual Unit = 15 unit), Conv3D Block 2개(선행)

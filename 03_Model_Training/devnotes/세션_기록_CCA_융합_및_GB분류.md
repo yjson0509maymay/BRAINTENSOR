@@ -2,7 +2,7 @@
 
 작성일: 2026-07-22
 관련 문서: [`세션_기록_Variant3_구현_및_ResNet_착수.md`](세션_기록_Variant3_구현_및_ResNet_착수.md),
-[`DEVIATIONS.md`](DEVIATIONS.md), [`오류_수정_히스토리.md`](오류_수정_히스토리.md)
+[`DEVIATIONS.md`](../DEVIATIONS.md), [`오류_수정_히스토리.md`](오류_수정_히스토리.md)
 
 ---
 

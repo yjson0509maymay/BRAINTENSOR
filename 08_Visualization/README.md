@@ -8,10 +8,10 @@
 
 ## 생성 방법
 
-`01_Preprocessing/스크립트/qc_check.py`의 `slice_contact_sheets()` / `stage_montage()` 함수로 생성합니다.
+`01_Preprocessing/scripts/qc_check.py`의 `slice_contact_sheets()` / `stage_montage()` 함수로 생성합니다.
 
 ```bash
-python ../01_Preprocessing/스크립트/qc_check.py \
+python ../01_Preprocessing/scripts/qc_check.py \
   --data-csv ../01_Preprocessing/data_0713.csv \
   --stage-root ../01_Preprocessing/전처리_0713 \
   --qc-out .

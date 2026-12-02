@@ -2,7 +2,7 @@
 """
 cca_feature_fusion.py - CCA(Canonical Correlation Analysis) 특징 융합 (Model-3)
 
-근거: 논문 원문(07_Document/주논문_nature.pdf) "Canonical correlation analysis" 절,
+근거: 논문 원문(07_Document/주논문(Priyadharshini et al., 2024, Sci Rep)) "Canonical correlation analysis" 절,
 Eq.(3)-(7).
 
 [2026-07-24 정정 - 원문 재확인 결과]

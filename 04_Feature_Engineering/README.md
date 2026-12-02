@@ -9,7 +9,7 @@
 
 이 폴더는 2026-07-03 세션에 처음 작성됐는데, 이후 세션에서 03_Model_Training에
 별도로 CCA/WOA를 다시 만들면서 두 갈래로 갈라졌습니다. 주논문
-(`../07_Document/주논문_nature.pdf`)을 다시 정확히 읽어 어느 쪽이 맞는지 확인한
+(Priyadharshini et al., 2024, *Sci Rep* — `../07_Document/README.md` 참고)을 다시 정확히 읽어 어느 쪽이 맞는지 확인한
 결과, **이 폴더 쪽에 있던 실수를 아래처럼 정정하고, 이제 이 폴더가 유일한
 CCA/WOA 기준 구현입니다** (03_Model_Training에 있던 중복 스크립트는
 `03_Model_Training/archive/`로 이동).

@@ -24,4 +24,4 @@
 
 1. [PPMI/IDA](https://ida.loni.usc.edu/)에서 `data_0713.csv`의 `Subject` + `Image Data ID` 조합으로 동일 이미지를 다운로드
 2. `data/PPMI/<Subject>/...` 구조로 배치
-3. `data_0713.csv`의 `raw_dicom_dir` 컬럼이 이 경로를 가리키므로, 다른 위치에 두었다면 해당 컬럼을 새 경로로 갱신해야 `01_Preprocessing/스크립트/run_staged_preprocessing.py`가 정상 동작합니다
+3. `data_0713.csv`의 `raw_dicom_dir` 컬럼이 이 경로를 가리키므로, 다른 위치에 두었다면 해당 컬럼을 새 경로로 갱신해야 `01_Preprocessing/scripts/run_staged_preprocessing.py`가 정상 동작합니다

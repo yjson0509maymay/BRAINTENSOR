@@ -90,7 +90,7 @@
 `calibrate_classifier_scale()`(classifier 출력 스케일 사후 보정, 모델 구조·
 하이퍼파라미터는 불변)로 완화함. 원인 분석, 수정 내용, 보정 전/후 비교표,
 성능이 개선된 이유(메커니즘)는 별도 문서
-[`클래스_붕괴_분석_및_대응.md`](클래스_붕괴_분석_및_대응.md)에 상세 기록.
+[`클래스_붕괴_분석_및_대응.md`](devnotes/클래스_붕괴_분석_및_대응.md)에 상세 기록.
 
 ## 9. Ablation Study 모델(ablation_models.py: Base/Variant1/Variant2/Variant3) 채널 폭
 

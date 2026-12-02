@@ -2,15 +2,15 @@
 
 주논문, 참조문헌 원문, 그리고 이 프로젝트가 만든 논문-vs-논문·논문-vs-실제 비교 자료 모음입니다.
 
-## 원문 PDF
+## 참고 문헌 (저작권상 PDF 원문은 포함하지 않음)
 
-| 파일 | 내용 |
+| 문헌 | 출처 |
 |---|---|
-| `주논문_nature.pdf` (+ `_한글.pdf`) | Priyadharshini et al., 2024, *Scientific Reports* 14:23394 — 재현 대상 주논문 |
-| `ref21.pdf` (+ `_한글.pdf`) | Priyadharshini et al., 2024, *Alexandria Engineering Journal* 107:568-582 — 주논문이 전처리 방법론 출처로 인용(ref.21), 같은 저자의 선행 연구 |
-| `ref22.pdf` (+ `_한글.pdf`) | Ullah et al., 2023, *IEEE Access* — 주논문이 ref.21과 함께 전처리 방법론 출처로 인용(ref.22). 원래는 뇌종양 등급분류 논문 |
-| `ref23.pdf` | Marino et al., 2012 — T2 강조영상 선택 근거로 인용 |
-| `ref31.pdf` | Smith, 2002, "BET: Brain Extraction Tool" — 뇌 추출 도구(BET) 원조 논문 |
+| 주논문 | Priyadharshini et al., 2024, *Scientific Reports* 14:23394 — 재현 대상 주논문 |
+| ref.21 | Priyadharshini et al., 2024, *Alexandria Engineering Journal* 107:568-582 — 주논문이 전처리 방법론 출처로 인용, 같은 저자의 선행 연구 |
+| ref.22 | Ullah et al., 2023, *IEEE Access* — 주논문이 ref.21과 함께 전처리 방법론 출처로 인용. 원래는 뇌종양 등급분류 논문 |
+| ref.23 | Marino et al., 2012 — T2 강조영상 선택 근거로 인용 |
+| ref.31 | Smith, 2002, "BET: Brain Extraction Tool" — 뇌 추출 도구(BET) 원조 논문 |
 
 ## 비교 분석 자료 (이 프로젝트가 작성)
 

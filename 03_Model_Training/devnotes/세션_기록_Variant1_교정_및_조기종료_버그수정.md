@@ -1,7 +1,7 @@
 # Variant1 하이퍼파라미터 교정 + 조기종료 버그 수정 + 전처리 육안검증 — 세션 종합 기록
 
 작성일: 2026-07-20
-관련 문서: [`DEVIATIONS.md`](DEVIATIONS.md), [`클래스_붕괴_분석_및_대응.md`](클래스_붕괴_분석_및_대응.md),
+관련 문서: [`DEVIATIONS.md`](../DEVIATIONS.md), [`클래스_붕괴_분석_및_대응.md`](클래스_붕괴_분석_및_대응.md),
 [`용어설명_시드와_클래스붕괴.md`](용어설명_시드와_클래스붕괴.md),
 [`세션_기록_전처리_재구현_및_CNN_재학습.md`](세션_기록_전처리_재구현_및_CNN_재학습.md)
 
@@ -173,8 +173,8 @@ Control(`sub-3000_I224561`)/Prodromal(`sub-16785_I814554`)/PD(`sub-3001_I224572`
 골라 BET → 정합(registration) → min-max 정규화 → 최종(56³ 리사이즈) 4단계를
 sagittal/coronal/axial 중앙 슬라이스로 나란히 시각화.
 
-- 스크립트: [`../01_Preprocessing/스크립트/qc_visual_stages.py`](../01_Preprocessing/스크립트/qc_visual_stages.py)
-- 결과 이미지: [`../01_Preprocessing/QC_전처리단계_시각화_3샘플.png`](../01_Preprocessing/QC_전처리단계_시각화_3샘플.png)
+- 스크립트: [`../../01_Preprocessing/scripts/qc_visual_stages.py`](../../01_Preprocessing/scripts/qc_visual_stages.py)
+- 결과 이미지: [`../../01_Preprocessing/QC_전처리단계_시각화_3샘플.png`](../../01_Preprocessing/QC_전처리단계_시각화_3샘플.png)
 - 중간단계 파일이 `_work/` 하위에 남아있는 샘플 중에서 그룹별 1명씩 선정(중간 파일을
   지운 샘플은 최종본만 남아있어 단계별 비교 불가)
 

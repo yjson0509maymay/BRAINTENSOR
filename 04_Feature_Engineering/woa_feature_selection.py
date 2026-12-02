@@ -2,7 +2,7 @@
 """
 woa_feature_selection.py - WOA(Whale Optimization Algorithm) 기반 이진 특징 선택 (Model-4)
 
-근거: 논문 원문(07_Document/주논문_nature.pdf) "WOA for feature selection" 절
+근거: 논문 원문(07_Document/주논문(Priyadharshini et al., 2024, Sci Rep)) "WOA for feature selection" 절
 (Eq.8-17), Table 7(하이퍼파라미터).
 - Constant(b)=1, Threshold(thres)=0.5, Population Size=100, Number of iterations=200,
   Search bounds=[0,1], No. of independent runs=20 (Table 7 원문 그대로)

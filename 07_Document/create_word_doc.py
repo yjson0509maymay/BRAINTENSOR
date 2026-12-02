@@ -351,7 +351,7 @@ def create_document():
     f_run.font.color.rgb = RGBColor(0xA0, 0xAE, 0xC0)
 
     # Output path
-    output_path = r"d:\new tensor\MRI_Parkinson_AI_Solution_DFD.docx"
+    output_path = r"d:\new tensor\07_Document\MRI_Parkinson_AI_Solution_DFD.docx"
     doc.save(output_path)
     print(f"Successfully generated Document at: {output_path}")
 

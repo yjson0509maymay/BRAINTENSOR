@@ -443,7 +443,7 @@ def main():
         if v == "cnn3d":
             settings.append(("note", "1차 모델(Figure2 직접 재현, cnn3d_figure2.py) - 2026-07-24 학습 결과 전 샘플 PD 예측(완전 클래스 붕괴), 이후 재학습 안 함. 최종 모델은 variant3(final_cnn.py의 CNN3D) 참조"))
         if v == "variant3":
-            settings.append(("note", "2026-07-26: class_weighted+sampler+val_acc 체크포인트 기준 조합으로 재학습해 클래스 붕괴 해결(이전 시도는 Prodromal recall 항상 0% - 세션_기록_클래스붕괴_대응_ClassWeight_Sampler.md 참조). final_cnn.py의 CNN3D가 이 체크포인트의 별칭"))
+            settings.append(("note", "2026-07-26: class_weighted+sampler+val_acc 체크포인트 기준 조합으로 재학습해 클래스 붕괴 해결(이전 시도는 Prodromal recall 항상 0% - devnotes/세션_기록_클래스붕괴_대응_ClassWeight_Sampler.md 참조). final_cnn.py의 CNN3D가 이 체크포인트의 별칭"))
         for key, val_ in settings:
             if r > orig_max_row:
                 apply_ref_format(ws, r, ref_formats)

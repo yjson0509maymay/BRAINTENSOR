@@ -24,7 +24,7 @@
 # (v1 순서:            BET -> ANTsPy 정합(MNIPD25) -> 정규화(min-max) -> [N4 기본 비활성] -> 리사이즈)
 #
 # 주논문이 전처리를 설명하는 두 서술이 서로 다르다는 점 자체는 v1과 동일하게 남아있음
-# (Methods 목록엔 N4가 없고, Table3 앞 서술엔 있음 - 03_Model_Training/
+# (Methods 목록엔 N4가 없고, Table3 앞 서술엔 있음 - 03_Model_Training/devnotes/
 # 세션_기록_전처리_재구현_및_CNN_재학습.md 5번 항목 및 03_Model_Training/
 # DEVIATIONS.md 참조). v1은 Methods를, v2는 Table3 앞 서술을 근거로 삼음 - 두 버전을
 # 나란히 실행/비교해서 어느 쪽이 실제 성능에 유리한지 실험적으로 확인하는 것이 목적.
