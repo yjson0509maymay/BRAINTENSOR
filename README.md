@@ -111,12 +111,17 @@ Methods order).
 5. Z-score normalization over non-zero brain voxels, clipped to [-5, 5]
 6. Resize to 56×56×56
 
-The core scripts are `01_Preprocessing/scripts/preparing.py` (individual
-preprocessing functions) and `run_staged_preprocessing.py` (staged batch
-execution and logging); run logs are written under `01_Preprocessing/past/`.
-Data splitting must be done at the `Subject` level *before* augmentation is
-applied (and only to the train split), to avoid data leakage — see
-`01_Preprocessing/README.md` for details.
+The steps above describe the **original (baseline)** pipeline
+(`scripts/preparing.py` + `run_staged_preprocessing.py`, output in
+`past/전처리_0713/`), which follows the paper's Methods text literally. In
+practice, the **currently adopted** pipeline is `scripts/preparing_ref21order_v1.py`
+(output in `전처리_ref21order_v1/`), which the `03_Model_Training` scripts
+default to — it uses ANTsPy registration against a PD-specific atlas and
+min-max normalization instead, and was adopted because it measurably
+outperformed the baseline. Data splitting must be done at the `Subject`
+level *before* augmentation is applied (and only to the train split), to
+avoid data leakage. See `01_Preprocessing/README.md` for the full
+comparison and exact commands for both.
 
 ### Feature Engineering
 

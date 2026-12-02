@@ -2,10 +2,6 @@
 
 주논문(Priyadharshini et al., 2024, *Scientific Reports* 14:23394) 재현에 쓰인 PPMI 원본 데이터 안내 폴더입니다.
 
-## 이 폴더에 실제로 들어있는 것
-
-- `README_원본데이터안내.txt` — 예전 버전 안내문 (이 README로 대체됨)
-
 ## 실제 원본 데이터는 여기서 제외됨
 
 원본 PPMI DICOM(303명, 약 4.5GB)과 IDA 메타데이터 XML은 용량 문제로 이 저장소(GitHub)에는 포함하지 않았습니다. 로컬에서는 다음 경로에 있습니다.

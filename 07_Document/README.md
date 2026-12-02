@@ -22,6 +22,8 @@
 | `모델링비교_논문_vs_실제.xlsx` | 주논문 서술 vs 이 프로젝트의 실제 모델링 코드(`02_Model_Definition`~`05_Model_Evaluation`) 비교 |
 | `모델_아키텍처_분석.md`, `_상세.docx`, `_발표용.pptx` | 3D-CNN/3D-ResNet 아키텍처 논문 Figure 전수 검토 결과 |
 | `전처리_모델링_재현성_검증_보고서.docx` | 재현성 검증 종합 보고서 |
+| `MRI_Parkinson_AI_Solution_DFD.docx` | MRI 기반 파킨슨병 진단 AI 솔루션 DFD(Data Flow Diagram) 명세서 |
+| `create_word_doc.py` | 위 DFD 문서를 생성하는 스크립트 (`python create_word_doc.py`로 재생성) |
 
 ## 관련 문서
 

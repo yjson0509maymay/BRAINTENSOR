@@ -21,7 +21,8 @@
 | `dataset.py` | `get_holdout_split()`(70/15/15 hold-out), `get_kfold_splits()`(Model-3/4 평가용, train/test만), `get_kfold_splits_with_val()`(CNN/ResNet 학습 자체의 k-fold용, train/val/test 3분할) |
 | `results/` | 학습 결과 JSON(모델별 하이퍼파라미터·epoch history·test 지표) |
 | `checkpoints/` | 학습된 가중치(.pt) - `04_Feature_Engineering`의 특징 추출이 여기서 읽어감 |
-| `reports/` | `04_Feature_Engineering`(구 버전)이 만든 Excel 요약 보고서 사본 |
+| `reports/` | Excel/이미지 요약 보고서 모음 — `04_Feature_Engineering`(구 버전)이 만든 것 + 저장소 루트에 흩어져 있던 비교표(`Variant3_*.xlsx`, `CNN_Model_Comparison.xlsx` 등)를 정리하며 모은 것 |
+| `devnotes/` | 세션 기록, 오류 수정 히스토리, 용어 설명 등 내부 개발 노트 (한글, 외부 공개용 문서는 아님) |
 | `archive/` | 로그 파일, 스테일 결과, 프로파일링 스크립트, 폐기된 구버전 CCA/WOA 스크립트 등 - 재사용 안 하고 이력 보관용으로만 둠 |
 
 ## 실행 방법

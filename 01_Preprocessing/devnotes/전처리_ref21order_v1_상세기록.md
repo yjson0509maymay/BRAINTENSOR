@@ -88,7 +88,7 @@ PD만 recall 1.00로 살아남음) / seed43 Acc 48.89%/F1 46.56%(붕괴 없음).
 
 ## 5. 배치 실행 결과 (2026-07-19)
 
-- 입력: `전처리_0713/01_raw_nifti/` (304개 파일, DICOM→NIfTI 변환은 이전 세션에서 완료된 것 재사용)
+- 입력: `past/전처리_0713/01_raw_nifti/` (304개 파일, DICOM→NIfTI 변환은 이전 세션에서 완료된 것 재사용)
 - **결과: 304개 중 303개 성공(292 신규 처리 + 11 이전 부분실행에서 이미 완료), 1개 실패**
   - 실패: `sub-40067_I1396169` — ITK "orthonormal direction cosines" 에러(이 피험자
     NIfTI 헤더의 방향 코사인 행렬이 완전 직교가 아니라 ITK가 거부 — 데이터 자체 결함,
@@ -129,7 +129,7 @@ PD만 recall 1.00로 살아남음) / seed43 Acc 48.89%/F1 46.56%(붕괴 없음).
 
 ```bash
 python preparing_ref21order_v1.py \
-  --from-nifti-dir "01_Preprocessing/전처리_0713/01_raw_nifti" \
+  --from-nifti-dir "01_Preprocessing/past/전처리_0713/01_raw_nifti" \
   --output-dir "01_Preprocessing/전처리_ref21order_v1" \
   --atlas-path "00_RawData/atlas/PD25-T1MPRAGE-template-1mm.nii.gz"
   # --normalization minmax (기본값, 생략 가능)

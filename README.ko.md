@@ -100,11 +100,15 @@ Visit, Description, Acq Date, raw_dicom_dir, dicom_file_count` 열로 구성되�
 5. 0이 아닌 뇌 voxel z-score 정규화 후 [-5, 5] 클리핑
 6. 56×56×56 리사이즈
 
-핵심 스크립트는 `01_Preprocessing/scripts/preparing.py`(개별 전처리 함수),
-`run_staged_preprocessing.py`(단계별 배치 실행/로그 기록)이며, 실행 로그는
-`01_Preprocessing/past/` 하위에 기록됩니다. 데이터 분할은 반드시
-`Subject` 단위로 먼저 수행한 뒤 train 세트에만 증강을 적용해야 데이터 누출을 막을 수
-있습니다(자세한 내용은 `01_Preprocessing/README.md`).
+위 6단계는 **원본(baseline) 파이프라인**(`scripts/preparing.py` +
+`run_staged_preprocessing.py`, 산출물은 `past/전처리_0713/`) 기준이며, 논문
+Methods 서술을 그대로 따릅니다. 실제로 **현재 채택된(adopted) 파이프라인**은
+`scripts/preparing_ref21order_v1.py`(산출물 `전처리_ref21order_v1/`)이고,
+`03_Model_Training`의 학습 스크립트들이 기본값으로 이걸 씁니다 — PD 특화
+아틀라스 기반 ANTsPy 정합 + min-max 정규화를 쓰며, 원본보다 실측 성능이 더
+좋아 채택됐습니다. 데이터 분할은 반드시 `Subject` 단위로 먼저 수행한 뒤 train
+세트에만 증강을 적용해야 데이터 누출을 막을 수 있습니다. 두 파이프라인의
+전체 비교와 정확한 실행 커맨드는 `01_Preprocessing/README.md` 참고.
 
 ### Feature Engineering
 
