@@ -35,6 +35,16 @@ def get_target_layer(model):
         # conv(1024->512->256 중 conv7, 256채널) 출력이 pool3/bn3/global_max_pool을
         # 거쳐 분류로 이어짐 - 다른 variant와 동일하게 "마지막 conv" 기준.
         return model.conv7
+    if cls_name == "ResNet3D":
+        # [2026-07-28 추가, 실측 후 수정] Model-2(ResNet) 추론 지원. 처음엔 표준
+        # 관행대로 마지막 블록(block4, pool4 직전 3^3 해상도)을 대상으로 했으나,
+        # 실제 3개 샘플(Control/Prodromal/PD 각 1명)로 검증한 결과 block4는
+        # 세 샘플 전부에서 CAM이 통째로 0이 되는 문제가 있었음(ReLU 이전 가중합이
+        # 공간 전체에서 음수 - 3^3까지 축소된 채널들이 이 지점에서 구조적으로
+        # 그런 것으로 보임). block2(pool1 직후, 14^3 해상도 - CNN3D_Variant3의
+        # conv7과 동일 해상도라 비교도 용이)로 바꾸니 3개 샘플 모두 정상 신호
+        # (nonzero 비율 60~99%)가 나와 이걸 채택.
+        return model.block2
     raise ValueError(f"Grad-CAM 대상 레이어가 정의되지 않은 모델: {cls_name}")
 
 

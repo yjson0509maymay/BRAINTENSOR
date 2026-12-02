@@ -34,6 +34,7 @@ for _rel in ["02_Model_Definition", "03_Model_Training", "09_Service"]:
         sys.path.insert(0, _p)
 
 from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant1_Untuned, CNN3D_Variant2, CNN3D_Variant3
+from final_resnet import ResNet3D
 from gradcam3d import GradCAM3D, get_target_layer
 
 # [2026-07-26 추가] 최종 모델(Variant3, 클래스 붕괴 해결 버전) 데모 지원 추가.
@@ -46,6 +47,10 @@ VARIANT_MODELS = {
     "variant2": CNN3D_Variant2,
     "variant3": CNN3D_Variant3,
 }
+# [2026-07-28 추가] ResNet3D(Model-2)는 CNN 계열과 생성자 시그니처가 다름
+# (input_size 인자 없음, 체크포인트에도 "input_size" 키가 없음) - load_model()에서
+# variant=="resnet3d"일 때만 별도 분기(05_Model_Evaluation/compute_confusion.py의
+# analyze_split()과 동일한 처리 방식).
 CLASS_NAMES = ["Control", "Prodromal", "PD"]
 
 CHECKPOINT_DIR = os.path.join(_ROOT, "03_Model_Training", "checkpoints")
@@ -67,8 +72,11 @@ def load_model(checkpoint_filename, device="cpu"):
     ckpt_path = os.path.join(CHECKPOINT_DIR, checkpoint_filename)
     checkpoint = torch.load(ckpt_path, map_location=device)
     variant = checkpoint["variant"]
-    model_cls = VARIANT_MODELS[variant]
-    model = model_cls(num_classes=checkpoint.get("num_classes", 3)).to(device)
+    if variant == "resnet3d":
+        model = ResNet3D(num_classes=checkpoint.get("num_classes", 3)).to(device)
+    else:
+        model_cls = VARIANT_MODELS[variant]
+        model = model_cls(num_classes=checkpoint.get("num_classes", 3)).to(device)
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
     return model, checkpoint
