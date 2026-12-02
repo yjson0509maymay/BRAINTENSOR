@@ -1,22 +1,23 @@
 # -*- coding: utf-8 -*-
 """
-inference.py - 09_Service의 Streamlit 앱(app.py)이 쓰는 추론 계층.
+inference.py - the inference layer used by 09_Service's Streamlit app (app.py).
 
-[실행 환경] 03_Model_Training/train_ablation.py와 동일하게 로컬 GPU/PyTorch
-환경에서 실행하는 것을 전제로 한다. 개발 샌드박스는 torch DLL 로드 오류가 있어
-여기서 직접 실행 검증은 못 했다.
+[Runtime environment] Assumes the same local GPU/PyTorch environment as
+03_Model_Training/train_ablation.py. The dev sandbox has a torch DLL loading
+error, so direct execution couldn't be verified here.
 
-[전제] 03_Model_Training/checkpoints/ 아래에 train_ablation.py가 저장한 .pt
-체크포인트가 최소 1개 있어야 한다(체크포인트 저장 기능은 train_ablation.py에
-이번에 추가됨 - 그 전 실행 결과에는 .pt가 없다).
+[Prerequisite] At least one .pt checkpoint saved by train_ablation.py must
+exist under 03_Model_Training/checkpoints/ (checkpoint saving was newly added
+to train_ablation.py this round - earlier runs produced no .pt files).
 
-[입력 데이터 범위 - 중요] 이 데모는 아직 임의의 원본 MRI를 업로드받아 전처리
-(정합/두개골 제거/N4/리사이즈)하는 파이프라인을 갖추지 않았다. 01_Preprocessing이
-그 자체로 여러 단계·여러 버전(v1/v2/z-score)을 가진 별도 파이프라인이라 여기서
-재구현하지 않았고, 대신 이미 전처리 완료된 56^3 볼륨(01_Preprocessing의 표준
-전처리 결과 폴더)에서 피험자를 선택하는 방식으로 "실제 모델 추론"을 보여준다.
-새 원본 MRI 업로드 지원이 필요하면 01_Preprocessing 파이프라인을 그대로 호출하는
-전처리 단계를 이 파일에 추가해야 한다.
+[Input data scope - important] This demo doesn't yet have a pipeline for
+uploading an arbitrary raw MRI and preprocessing it (registration/skull
+stripping/N4/resizing). Since 01_Preprocessing is itself a separate pipeline
+with multiple stages/versions (v1/v2/z-score), it isn't reimplemented here;
+instead, "real model inference" is demonstrated by picking a subject from an
+already-preprocessed 56^3 volume (01_Preprocessing's standard preprocessing
+output folder). If raw-MRI upload support is needed, a preprocessing step
+that calls the 01_Preprocessing pipeline directly should be added to this file.
 """
 import csv
 import os
@@ -37,9 +38,10 @@ from ablation_models import CNN3D_Base, CNN3D_Variant1, CNN3D_Variant1_Untuned, 
 from final_resnet import ResNet3D
 from gradcam3d import GradCAM3D, get_target_layer
 
-# [2026-07-26 추가] 최종 모델(Variant3, 클래스 붕괴 해결 버전) 데모 지원 추가.
-# 체크포인트의 "variant" 필드가 "variant3"인 것을 로드하면 자동으로 이 클래스가 쓰임
-# (train_ablation.py가 저장하는 필드명과 그대로 일치 - VARIANT_MODELS 키 이름 변경 금지).
+# [Added 2026-07-26] Added demo support for the final model (Variant3, the
+# class-collapse-fixed version). Loading a checkpoint whose "variant" field is
+# "variant3" automatically uses this class (matches the field name
+# train_ablation.py saves exactly - do not rename the VARIANT_MODELS keys).
 VARIANT_MODELS = {
     "base": CNN3D_Base,
     "variant1": CNN3D_Variant1,
@@ -47,20 +49,21 @@ VARIANT_MODELS = {
     "variant2": CNN3D_Variant2,
     "variant3": CNN3D_Variant3,
 }
-# [2026-07-28 추가] ResNet3D(Model-2)는 CNN 계열과 생성자 시그니처가 다름
-# (input_size 인자 없음, 체크포인트에도 "input_size" 키가 없음) - load_model()에서
-# variant=="resnet3d"일 때만 별도 분기(05_Model_Evaluation/compute_confusion.py의
-# analyze_split()과 동일한 처리 방식).
+# [Added 2026-07-28] ResNet3D (Model-2) has a different constructor signature
+# than the CNN family (no input_size argument, and its checkpoint has no
+# "input_size" key either) - load_model() branches separately only when
+# variant=="resnet3d" (same handling as analyze_split() in
+# 05_Model_Evaluation/compute_confusion.py).
 CLASS_NAMES = ["Control", "Prodromal", "PD"]
 
 CHECKPOINT_DIR = os.path.join(_ROOT, "03_Model_Training", "checkpoints")
-# train_ablation.py의 기본값과 동일 - 01_Preprocessing/README.md 기준 표준 전처리 결과
+# Same default as train_ablation.py - the standard preprocessing output per 01_Preprocessing/README.md
 DEFAULT_CSV = os.path.join(_ROOT, "01_Preprocessing", "data_0713_wsl_v2.csv")
 DEFAULT_IMAGE_DIR = os.path.join(_ROOT, "01_Preprocessing", "전처리_ref21order_v1")
 
 
 def list_checkpoints():
-    """checkpoints/ 폴더의 .pt 파일 목록을 최신순으로 반환."""
+    """Returns the list of .pt files in checkpoints/, most recent first."""
     if not os.path.isdir(CHECKPOINT_DIR):
         return []
     files = [f for f in os.listdir(CHECKPOINT_DIR) if f.endswith(".pt")]
@@ -68,7 +71,7 @@ def list_checkpoints():
 
 
 def load_model(checkpoint_filename, device="cpu"):
-    """checkpoints/<checkpoint_filename>을 로드해 (model, checkpoint_dict)를 반환."""
+    """Loads checkpoints/<checkpoint_filename> and returns (model, checkpoint_dict)."""
     ckpt_path = os.path.join(CHECKPOINT_DIR, checkpoint_filename)
     checkpoint = torch.load(ckpt_path, map_location=device)
     variant = checkpoint["variant"]
@@ -83,7 +86,7 @@ def load_model(checkpoint_filename, device="cpu"):
 
 
 def load_sample_list(csv_path=DEFAULT_CSV, image_dir=DEFAULT_IMAGE_DIR):
-    """전처리된 볼륨 파일이 실제로 존재하는 샘플만 골라 반환(대시보드 선택 목록용)."""
+    """Returns only the samples whose preprocessed volume file actually exists (for the dashboard's selection list)."""
     rows = []
     with open(csv_path, encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
@@ -94,19 +97,19 @@ def load_sample_list(csv_path=DEFAULT_CSV, image_dir=DEFAULT_IMAGE_DIR):
 
 
 def load_volume(sample_id, image_dir=DEFAULT_IMAGE_DIR):
-    """전처리 완료된 56^3 T2 볼륨을 로드한다. nibabel은 로컬 환경에 설치돼 있어야 한다."""
+    """Loads a preprocessed 56^3 T2 volume. nibabel must be installed in the local environment."""
     import nibabel as nib
     path = os.path.join(image_dir, f"{sample_id}.nii.gz")
     return nib.load(path).get_fdata(dtype=np.float32)
 
 
 def predict_with_cam(model, volume, device="cpu"):
-    """모델 forward + Grad-CAM을 한 번에 수행.
+    """Runs the model forward pass + Grad-CAM in one call.
 
-    반환 dict:
+    Returns a dict:
       - probs: {"Control": p0, "Prodromal": p1, "PD": p2}
       - pred_idx / pred_label
-      - cam: 원본 볼륨과 같은 shape(56,56,56)으로 리사이즈된 0~1 히트맵
+      - cam: a 0~1 heatmap resized to the same shape (56,56,56) as the original volume
     """
     model.eval()
     x = torch.tensor(volume, dtype=torch.float32).unsqueeze(0).unsqueeze(0).to(device)  # (1,1,D,H,W)
