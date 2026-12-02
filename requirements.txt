@@ -1,0 +1,20 @@
+# Repository-wide requirements for 02_Model_Definition ~ 09_Service
+# (model definition, training, feature engineering, evaluation, service).
+# Preprocessing-only dependencies (dicom2nifti, pydicom) are kept separate in
+# 01_Preprocessing/scripts/requirements.txt since most users won't re-run
+# preprocessing from raw DICOM.
+#
+# PyTorch: install with the command matching your CUDA version, e.g. for
+# CUDA 12.4 (used in this project's training environment):
+#   pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+# For CPU-only:
+#   pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+torch==2.6.0
+
+numpy==2.4.6
+scipy==1.17.1
+nibabel==5.4.2
+scikit-learn==1.5.2
+joblib==1.4.2
+openpyxl==3.1.5
+streamlit>=1.38

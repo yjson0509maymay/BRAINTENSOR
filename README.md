@@ -241,28 +241,27 @@ scipy==1.17.1
 합니다: **FSL 6.0**(BET, FLIRT), **ANTs 2.6.5**(N4BiasFieldCorrection),
 **dcm2niix v1.0.20260416**(DICOM 변환 대체 경로).
 
-### 모델링 의존성 (코드 임포트 기준, 별도 requirements 파일 없음)
+### 모델링 의존성 (저장소 루트 `requirements.txt`)
 
-`02_Model_Definition/`~`05_Model_Evaluation/` 코드가 실제로 import하는 라이브러리는
-다음과 같습니다. 이 목록은 코드를 직접 확인해 만든 것이며, 저장소에는 이를 고정하는
-requirements 파일이 아직 없습니다(아래 [추가 제안](#추가-제안) 참고).
+`02_Model_Definition/`~`09_Service/` 코드가 실제로 import하는 라이브러리를 저장소
+루트 [`requirements.txt`](requirements.txt)에 고정해뒀습니다.
 
 ```
-torch            # nn.Conv3d/BatchNorm3d/MaxPool3d, autograd, optim.Adam
-scikit-learn      # CCA, KNeighborsClassifier, SVC, GradientBoosting/RandomForest, StratifiedKFold
-numpy
-scipy             # scipy.ndimage.rotate (증강)
-nibabel           # NIfTI 로딩
+torch==2.6.0      # nn.Conv3d/BatchNorm3d/MaxPool3d, autograd, optim.Adam — CUDA 12.4 빌드로 학습
+numpy==2.4.6
+scipy==1.17.1     # scipy.ndimage.rotate (증강)
+nibabel==5.4.2    # NIfTI 로딩
+scikit-learn==1.5.2  # CCA, KNeighborsClassifier, SVC, GradientBoosting/RandomForest, StratifiedKFold
+joblib==1.4.2
+openpyxl==3.1.5
+streamlit>=1.38
 ```
 
-- **PyTorch 버전**: 저장소 코드에 버전이 고정되어 있지 않습니다. CPU 환경에서의
-  코드 동작 검증(스모크 테스트, `DEVIATIONS.md` 7절)에는 Ubuntu 22.04 apt 패키지의
-  **PyTorch 1.8.1(CPU 전용)**을 사용했으나, 이는 검증용일 뿐 학습 전용 버전으로
-  권장하지 않습니다. `train.py`는 RTX 4060 GPU 환경(사용자 로컬 PC) 실행을 전제로
-  작성되었으므로, 실제 학습 시에는 보유 GPU/드라이버에 맞는 CUDA 빌드의 최신 안정
-  버전(예: PyTorch 2.x + CUDA 12.x)을 설치하는 것을 권장합니다.
-- **CUDA 버전**: 저장소에 명시되어 있지 않습니다. `nvidia-smi`로 드라이버가 지원하는
-  최대 CUDA 버전을 확인한 뒤 그에 맞는 PyTorch 빌드를 설치하십시오.
+- **PyTorch**: 실제 학습(CUDA)에는 `torch==2.6.0+cu124`를 사용했습니다
+  (`03_Model_Training/devnotes/오류_수정_히스토리.md` 참고). CPU 환경에서의 코드
+  동작 검증(스모크 테스트, `DEVIATIONS.md` 7절)에는 PyTorch 1.8.1(CPU 전용)을 쓴
+  적이 있으나 이는 검증용일 뿐 학습 전용 버전으로 권장하지 않습니다. 본인 GPU/CUDA
+  버전에 맞는 설치 커맨드는 `requirements.txt` 상단 주석을 참고하세요.
 - **MONAI, TorchIO, SimpleITK, OpenCV, pandas, matplotlib**: 현재 코드 어디에서도
   import되지 않습니다. 이 저장소는 nibabel(NIfTI 입출력)과 scipy.ndimage(증강)만으로
   전처리 이후 파이프라인을 구현하고 있어, 위 라이브러리들은 설치가 필수는 아닙니다.
@@ -277,11 +276,12 @@ python -m venv .venv
 source .venv/bin/activate   # Linux/macOS
 .venv\Scripts\activate      # Windows
 
-# 전처리 환경
+# 전처리 환경 (raw DICOM부터 재실행할 때만 필요)
 pip install -r 01_Preprocessing/scripts/requirements.txt
 
-# 모델링 환경 (저장소에 고정된 requirements 파일이 없어 직접 설치)
-pip install torch scikit-learn   # PyTorch는 본인 GPU/CUDA에 맞는 빌드 선택 권장
+# 모델링 + 서비스 환경
+pip install -r requirements.txt
+pip install -r 09_Service/requirements.txt
 ```
 
 ## 실행 방법
@@ -361,15 +361,6 @@ README 작성을 위해 저장소를 검토하며 확인한, 개선하면 좋을
 - 저장소 루트에 이 README 외에, `03_Model_Training/DEVIATIONS.md`처럼 전처리 단계의
   결정 사항만 모은 요약본이 있으면 좋습니다(현재는 `07_Document`의 엑셀 두 개에
   분산되어 있음).
-
-**`requirements.txt` 보완 사항**
-- 현재 `requirements.txt`는 `01_Preprocessing/scripts/` 안에만 있고 전처리 라이브러리만
-  다룹니다. `torch`, `scikit-learn`(모델링에서 실제 사용)이 어떤 requirements 파일에도
-  없어, 저장소를 새로 clone한 사람이 무엇을 설치해야 하는지 코드를 직접 열어봐야 알 수
-  있습니다. 저장소 루트에 `requirements.txt`(또는 `requirements-modeling.txt`)를 추가해
-  `torch`, `scikit-learn` 버전을 명시하는 것을 권장합니다.
-- PyTorch는 CUDA 버전에 따라 설치 커맨드가 달라지므로, 버전 고정보다는 "권장 설치
-  커맨드"를 문서로 남기는 편이 낫습니다.
 
 **`.gitignore` 개선 사항**
 - 현재 `.gitignore`는 실제 이미지·아카이브·로그 폴더를 잘 제외하고 있어 저장소 크기가
