@@ -338,9 +338,16 @@ pip install -r 09_Service/requirements.txt
    shapes, the number of WOA-selected features, and k-fold evaluation
    metrics (accuracy/precision/recall/f1) are saved under
    `03_Model_Training/results/`.
-6. **Run the service (optional)**: launch the inference demo UI with
-   `streamlit run 09_Service/app.py` (deployed instance:
-   https://parkinslens.streamlit.app/).
+6. **Run the service (optional)**: launch this repository's own inference
+   demo UI with `streamlit run 09_Service/app.py`.
+
+> **Note on the publicly deployed demo**: https://parkinslens.streamlit.app/
+> is **not** a deployment of `09_Service/app.py`. It is a separate companion
+> project ("ParkinsLens", repo: `yjson0509maymay/PACScan`) — a clinical-style
+> dashboard UI, originally built for a hackathon, that reuses this
+> repository's trained checkpoints and preprocessing scripts. If you open
+> that link expecting this repository's code, that's why the UI and
+> branding look different.
 
 ## Project Workflow
 

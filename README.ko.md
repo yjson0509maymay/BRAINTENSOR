@@ -297,8 +297,15 @@ pip install -r 09_Service/requirements.txt
 5. **결과 확인**: 실행이 끝나면 `03_Model_Training/results/`에 백본 학습 이력,
    특징 shape, WOA 선택 특징 수, k-fold 평가 지표(accuracy/precision/recall/f1)가
    저장됩니다.
-6. **서비스 실행(선택)**: `streamlit run 09_Service/app.py`로 추론 데모 UI를 띄울
-   수 있습니다 (배포본: https://parkinslens.streamlit.app/).
+6. **서비스 실행(선택)**: `streamlit run 09_Service/app.py`로 이 저장소 자체의
+   추론 데모 UI를 띄울 수 있습니다.
+
+> **공개 배포 데모에 대한 참고**: https://parkinslens.streamlit.app/ 는 이
+> 저장소의 `09_Service/app.py`가 배포된 것이 **아닙니다**. 별도의 자매
+> 프로젝트("ParkinsLens", 저장소: `yjson0509maymay/PACScan`)로, 원래
+> 해커톤용으로 만든 임상 대시보드 스타일 UI이며, 이 저장소에서 학습된
+> 체크포인트와 전처리 스크립트를 가져다 씁니다. 그 링크를 열었을 때 이
+> 저장소의 코드와 다르게 보이는 이유입니다.
 
 ## 프로젝트 Workflow
 
