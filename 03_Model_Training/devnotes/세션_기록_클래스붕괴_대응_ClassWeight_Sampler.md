@@ -95,4 +95,4 @@ Confusion Matrix(rows=true, cols=pred): Control→[11,0,6], Prodromal→[1,3,4],
 - `train_ablation.py` — 실제 구현 위치(코드 내 `[2026-07-25 추가]` 주석 참조)
 - `results/ablation_variant3_*.json` — 실행별 결과(hyperparams에 `class_weighted`,
   `class_weights`, `sampler_weighted` 기록됨)
-- `Variant3_상세구조_결과비교_팀원J.xlsx` — 팀원 J 구현체와의 구조/결과 비교
+- `reports/Variant3_상세구조_결과비교_팀원J.xlsx` — 팀원 J 구현체와의 구조/결과 비교
